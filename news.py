@@ -6,6 +6,13 @@ from html.parser import HTMLParser
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
 SITES = [
+    ("Newsfirst Sinhala", "https://sinhala.newsfirst.lk/"),
+    ("Ada Derana Sinhala", "https://sinhala.adaderana.lk/"),
+    ("Hiru News", "https://www.hirunews.lk/"),
+    ("Lankadeepa", "https://www.lankadeepa.lk/"), ("Ada", "https://www.ada.lk/"),
+    ("Divaina", "https://www.divaina.lk/"), ("Aruna", "https://www.aruna.lk/"),
+    ("Sri Lanka Mirror Sinhala", "https://sinhala.srilankamirror.com/"),
+    ("BBC Sinhala", "https://www.bbc.com/sinhala"),
     ("Ada Derana", "https://www.adaderana.lk/"), ("Hiru News", "https://www.hirunews.lk/"),
     ("Newsfirst", "https://www.newsfirst.lk/"), ("Ada", "https://www.ada.lk/"),
     ("Lankadeepa", "https://www.lankadeepa.lk/"), ("Divaina", "https://www.divaina.lk/"),
@@ -23,6 +30,7 @@ _cache = {"at": 0, "data": []}
 TTL = 300  # 5 min cache = instant response
 
 def fetch(url, timeout=10, max_bytes=1_500_000):
+    url = urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%")
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "si,en;q=0.8"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.geturl(), r.read(max_bytes).decode("utf-8", "ignore")
@@ -96,7 +104,7 @@ def scrape_site(name, base, per_site=6):
                 if len(out) >= per_site: break
     return out
 
-def get_news(limit=50, query="", force=False):
+def get_news(limit=50, query="", force=False, lang="si"):
     now = time.time()
     if force or now - _cache["at"] > TTL or not _cache["data"]:
         items, seen = [], set()
@@ -111,6 +119,10 @@ def get_news(limit=50, query="", force=False):
         items.sort(key=lambda x: x["time"], reverse=True)
         if items: _cache.update(at=now, data=items)
     data = _cache["data"]
+    if lang == "si":
+        data = [d for d in data if re.search(r"[\u0D80-\u0DFF]", d["title"])]
+    elif lang == "en":
+        data = [d for d in data if not re.search(r"[\u0D80-\u0DFF]", d["title"])]
     if query:
         words = query.lower().split()
         data = [d for d in data if all(w in (d["title"] + " " + d["description"] + " " + d["source"]).lower() for w in words)]
