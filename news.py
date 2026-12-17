@@ -94,6 +94,7 @@ def scrape_article(url, source):
         t = re.sub(r"<[^>]+>", " ", para)
         t = re.sub(r"\s+", " ", html.unescape(t)).strip()
         if (len(t) > 60 and t not in clean and t.count("·") < 3
+                and len(re.findall(r"[\u0D80-\u0DFF]", t)) > len(t) * 0.25
                 and "external website" not in t and t.count("News /") < 2
                 and "ජනප්‍රිය පුවත්" not in t and "නවතම" not in t[:20]
                 and not re.search(r"(Contact Us|About Us|Archive|Copyright|Follow .* on:|Tel \+94|@derana|Macroentertainment|All rights reserved|Home උණුසුම්|position:|snow-container|function\s*\(|document\.|-->|Search -->|Obituaries)", t)
