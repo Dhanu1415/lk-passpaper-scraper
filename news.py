@@ -87,7 +87,8 @@ def scrape_article(url, source):
     desc = re.sub(r"\s+", " ", desc).strip()[:600]
     if len(title) < 15: return None
     if re.search(r"(breaking news|online news|home page|24 hours online)", title, re.I): return None
-    paras = re.findall(r"<p[^>]*>(.*?)</p>", body, re.S | re.I)
+    clean_body = re.sub(r"<(script|style|noscript)[^>]*>.*?</\1>", " ", body, flags=re.S | re.I)
+    paras = re.findall(r"<p[^>]*>(.*?)</p>", clean_body, re.S | re.I)
     clean = []
     for para in paras:
         t = re.sub(r"<[^>]+>", " ", para)
@@ -95,11 +96,22 @@ def scrape_article(url, source):
         if (len(t) > 60 and t not in clean and t.count("·") < 3
                 and "external website" not in t and t.count("News /") < 2
                 and "ජනප්‍රිය පුවත්" not in t and "නවතම" not in t[:20]
-                and not re.search(r"(Contact Us|About Us|Archive|Copyright|Follow .* on:|Tel \+94|@derana|Macroentertainment|All rights reserved|Home උණුසුම්)", t)):
+                and not re.search(r"(Contact Us|About Us|Archive|Copyright|Follow .* on:|Tel \+94|@derana|Macroentertainment|All rights reserved|Home උණුසුම්|position:|snow-container|function\s*\(|document\.|-->|Search -->|Obituaries)", t)
+                and t.count("{") == 0 and t.count(";") < 4 and "All rights" not in t and "©" not in t):
             clean.append(t)
     full = "\n\n".join(clean)[:3500]
+    if len(full) < 120:  # body in divs (e.g. Hiru): take longest Sinhala text blocks
+        text = re.sub(r"<[^>]+>", "\n", clean_body)
+        blocks = [re.sub(r"\s+", " ", html.unescape(b)).strip() for b in text.split("\n")]
+        blocks = [b for b in blocks if len(b) > 80 and re.search(r"[\u0D80-\u0DFF]", b)
+                  and not re.search(r"(Contact|Copyright|All rights|Search|Home Local|Obituaries|Number One News Portal)", b)]
+        if blocks: full = "\n\n".join(dict.fromkeys(blocks))[:3500]
+    when = m.get("article:published_time", "") or m.get("datepublished", "")
+    if not when:
+        dm = re.search(r"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})", body)
+        if dm: when = f"{dm.group(1)}-{int(dm.group(2)):02d}-{int(dm.group(3)):02d}"
     return {"title": title, "description": desc, "body": full or desc, "image": img, "cover": img,
-            "source": source, "time": m.get("article:published_time", "")}
+            "source": source, "time": when, "date": when[:10]}
 
 def scrape_hiru(per_site=6):
     try:
