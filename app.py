@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Web UI + API for LK PassPaper (Heroku-ready, stdlib only)."""
+import json, os, threading, urllib.parse, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import passpaper as pp
+
+STATE = {"crawling": False, "log": []}
+
+def run_crawl(pages):
+    STATE["crawling"] = True; STATE["log"] = ["crawl started"]
+    class A: pass
+    a = A(); a.pages = pages; a.query = ""; a.site = ""; a.respect_robots = False
+    try: pp.cmd_crawl(a); STATE["log"].append("done")
+    except Exception as e: STATE["log"].append(f"error: {e}")
+    STATE["crawling"] = False
+
+PAGE = """<!doctype html><html lang="si"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LK PassPaper</title><style>
+body{font-family:system-ui;background:#0f172a;color:#e2e8f0;margin:0;padding:24px}
+h1{color:#facc15}input,button{padding:12px;border-radius:10px;border:0;font-size:16px}
+input{width:min(560px,80%)}button{background:#facc15;font-weight:700;cursor:pointer}
+a{color:#93c5fd}.card{background:#1e293b;padding:14px;border-radius:12px;margin:10px 0}
+small{color:#94a3b8}</style></head><body>
+<h1>🇱🇰 LK PassPaper</h1><p>ශ්‍රී ලංකා pass papers — එක search එකෙන් PDF එක ගන්න.</p>
+<input id=q placeholder="2024 science sinhala" onkeydown="if(event.key=='Enter')go()">
+<button onclick="go()">Search</button>
+<button onclick="crawl()">⟳ Crawl sites</button> <span id=st></span>
+<div id=r></div><script>
+async function go(){let q=document.getElementById('q').value;
+ let d=await(await fetch('/api/search?q='+encodeURIComponent(q))).json();
+ document.getElementById('r').innerHTML=d.results.map(x=>
+ `<div class=card><b>${x.title||x.url}</b><br><small>${x.source}</small><br>
+ <a href="${x.url}" target=_blank>PDF open / download</a></div>`).join('')
+ ||'<p>No results — මුලින් Crawl කරන්න.</p>'}
+async function crawl(){await fetch('/api/crawl?pages=200',{method:'POST'});
+ document.getElementById('st').textContent='crawling… ටිකක් ඉන්න'}
+</script></body></html>"""
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send_json(self, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
+        if u.path == "/":
+            b = PAGE.encode(); self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        elif u.path == "/api/search":
+            words = q.get("q", [""])[0].lower().split()
+            con = pp.db()
+            rows = con.execute("SELECT url,title,source FROM papers").fetchall()
+            hits = [{"url": r[0], "title": r[1], "source": r[2]} for r in rows
+                    if all(w in (r[0] + " " + r[1]).lower() for w in words)][:100]
+            self.send_json({"count": len(hits), "results": hits})
+        elif u.path == "/api/status":
+            con = pp.db(); n = con.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
+            self.send_json({"indexed": n, **STATE})
+        elif u.path == "/api/sites":
+            self.send_json({"sites": pp.load_sites()})
+        else:
+            self.send_response(404); self.end_headers()
+    def do_POST(self):
+        u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
+        if u.path == "/api/crawl" and not STATE["crawling"]:
+            pages = min(int(q.get("pages", ["200"])[0]), 1000)
+            threading.Thread(target=run_crawl, args=(pages,), daemon=True).start()
+            self.send_json({"started": True, "pages_per_site": pages})
+        else:
+            self.send_json({"started": False, "crawling": STATE["crawling"]})
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "8000"))
+    print(f"LK PassPaper on :{port}")
+    ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()
