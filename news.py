@@ -87,7 +87,17 @@ def scrape_article(url, source):
     desc = re.sub(r"\s+", " ", desc).strip()[:600]
     if len(title) < 15: return None
     if re.search(r"(breaking news|online news|home page|24 hours online)", title, re.I): return None
-    return {"title": title, "description": desc, "image": img, "cover": img,
+    paras = re.findall(r"<p[^>]*>(.*?)</p>", body, re.S | re.I)
+    clean = []
+    for para in paras:
+        t = re.sub(r"<[^>]+>", " ", para)
+        t = re.sub(r"\s+", " ", html.unescape(t)).strip()
+        if (len(t) > 60 and t not in clean and t.count("·") < 3
+                and "external website" not in t and t.count("News /") < 2
+                and "ජනප්‍රිය පුවත්" not in t and "නවතම" not in t[:20]):
+            clean.append(t)
+    full = "\n\n".join(clean)[:3500]
+    return {"title": title, "description": desc, "body": full or desc, "image": img, "cover": img,
             "source": source, "time": m.get("article:published_time", "")}
 
 def scrape_hiru(per_site=6):
