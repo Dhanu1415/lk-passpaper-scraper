@@ -60,10 +60,36 @@ class H(BaseHTTPRequestHandler):
         elif u.path == "/api/status":
             con = pp.db(); n = con.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
             self.send_json({"indexed": n, **STATE})
+        elif u.path in ("/api/download", "/api/paper"):
+            self.handle_download(u, q)
         elif u.path == "/api/sites":
             self.send_json({"sites": pp.load_sites()})
         else:
             self.send_response(404); self.end_headers()
+    def handle_download(self, u, q):
+        url = q.get("url", [""])[0]
+        if not url:  # search best match
+            words = q.get("q", [""])[0].lower().split()
+            con = pp.db(); rows = con.execute("SELECT url,title FROM papers").fetchall()
+            hits = [r for r in rows if all(w in (r[0]+" "+r[1]).lower() for w in words)]
+            hits.sort(key=lambda r: -sum(w in r[1].lower() for w in words))
+            if not hits: return self.send_json({"error": "no paper found", "q": q.get("q",[""])[0]})
+            url = hits[0][0]
+        if not url.startswith(("http://", "https://")):
+            return self.send_json({"error": "bad url"})
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": pp.UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read()
+            name = urllib.parse.unquote(url.rstrip("/").split("/")[-1]) or "paper.pdf"
+            if not name.lower().endswith(".pdf"): name += ".pdf"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.send_header("Content-Length", str(len(data))); self.end_headers()
+            self.wfile.write(data)
+        except Exception as e:
+            self.send_json({"error": str(e), "url": url})
     def do_POST(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
         if u.path == "/api/crawl" and not STATE["crawling"]:
@@ -75,5 +101,9 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
+    try:
+        if pp.db().execute("SELECT COUNT(*) FROM papers").fetchone()[0] == 0:
+            threading.Thread(target=run_crawl, args=(200,), daemon=True).start()
+    except Exception: pass
     print(f"LK PassPaper on :{port}")
     ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()
