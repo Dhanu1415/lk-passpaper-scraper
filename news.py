@@ -99,13 +99,25 @@ def scrape_article(url, source):
                 and not re.search(r"(Contact Us|About Us|Archive|Copyright|Follow .* on:|Tel \+94|@derana|Macroentertainment|All rights reserved|Home උණුසුම්|position:|snow-container|function\s*\(|document\.|-->|Search -->|Obituaries)", t)
                 and t.count("{") == 0 and t.count(";") < 4 and "All rights" not in t and "©" not in t):
             clean.append(t)
-    full = "\n\n".join(clean)[:3500]
+    kept = []
+    for para in clean:
+        if "|" in para[-30:] or re.search(r"(අදාළ පුවත්|Related|තවත් පුවත්|වැඩිදුර කියවන්න)", para): break
+        if kept and len(para) < 90 and not para.rstrip().endswith((".", "!", "?", "ය", "ි", "ේ")): break
+        if kept and len(para) < 140 and "." not in para: break
+        kept.append(para)
+    full = "\n\n".join(kept)[:3500]
     if len(full) < 120:  # body in divs (e.g. Hiru): take longest Sinhala text blocks
         text = re.sub(r"<[^>]+>", "\n", clean_body)
         blocks = [re.sub(r"\s+", " ", html.unescape(b)).strip() for b in text.split("\n")]
         blocks = [b for b in blocks if len(b) > 80 and re.search(r"[\u0D80-\u0DFF]", b)
                   and not re.search(r"(Contact|Copyright|All rights|Search|Home Local|Obituaries|Number One News Portal)", b)]
-        if blocks: full = "\n\n".join(dict.fromkeys(blocks))[:3500]
+        if blocks:
+            kept2 = []
+            for b in dict.fromkeys(blocks):
+                if "|" in b[-30:]: break
+                if kept2 and len(b) < 140 and "." not in b: break
+                kept2.append(b)
+            full = "\n\n".join(kept2)[:3500]
     when = m.get("article:published_time", "") or m.get("datepublished", "")
     if not when:
         dm = re.search(r"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})", body)
