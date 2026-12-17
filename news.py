@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""LK News scraper — single file. All Sri Lanka news sites, parallel + cache.
+Endpoint data: title, description, original image, source, time (no link needed)."""
+import concurrent.futures as cf, html, re, time, urllib.request, urllib.parse
+from html.parser import HTMLParser
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
+SITES = [
+    ("Ada Derana", "https://www.adaderana.lk/"), ("Hiru News", "https://www.hirunews.lk/"),
+    ("Newsfirst", "https://www.newsfirst.lk/"), ("Ada", "https://www.ada.lk/"),
+    ("Lankadeepa", "https://www.lankadeepa.lk/"), ("Divaina", "https://www.divaina.lk/"),
+    ("Mawbima", "https://mawbima.lk/"), ("Aruna", "https://www.aruna.lk/"),
+    ("Dinamina", "https://www.dinamina.lk/"), ("Daily Mirror", "https://www.dailymirror.lk/"),
+    ("Daily News", "https://www.dailynews.lk/"), ("Sunday Observer", "https://www.sundayobserver.lk/"),
+    ("The Island", "https://island.lk/"), ("Ceylon Today", "https://ceylontoday.lk/"),
+    ("EconomyNext", "https://economynext.com/"), ("Newswire", "https://www.newswire.lk/"),
+    ("ColomboPage", "https://www.colombopage.com/"), ("LankaTruth", "https://www.lankatruth.com/"),
+    ("Virakesari", "https://www.virakesari.lk/"), ("Thinakkural", "https://thinakkural.lk/"),
+    ("Sri Lanka Mirror", "https://srilankamirror.com/"), ("LankaCNews", "https://lankacnews.com/"),
+    ("Neth News", "https://nethnews.lk/"), ("Gossip Lanka", "https://www.gossiplanka.com/"),
+]
+_cache = {"at": 0, "data": []}
+TTL = 300  # 5 min cache = instant response
+
+def fetch(url, timeout=10, max_bytes=1_500_000):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "si,en;q=0.8"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.geturl(), r.read(max_bytes).decode("utf-8", "ignore")
+
+class Meta(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.m = {}; self.links = []
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "meta":
+            k = a.get("property") or a.get("name") or ""
+            if k and a.get("content"): self.m[k.lower()] = html.unescape(a["content"]).strip()
+        elif tag == "a" and a.get("href"):
+            self.links.append(a["href"])
+        elif tag == "title":
+            self.m["_title_tag"] = True
+        elif tag == "h1" and "h1" not in self.m:
+            self.m["_h1"] = True
+        elif tag == "img" and "img" not in self.m:
+            src = a.get("src") or a.get("data-src") or ""
+            if src and not re.search(r"(logo|icon|sprite|avatar|banner|ads?)", src, re.I):
+                self.m["img"] = src
+    def handle_data(self, data):
+        if self.m.get("_title_tag") and data.strip():
+            self.m["title"] = html.unescape(data).strip(); self.m["_title_tag"] = False
+        if self.m.get("_h1") and data.strip():
+            self.m["h1"] = html.unescape(data).strip(); self.m["_h1"] = False
+
+def article_links(base, body):
+    p = Meta(); p.feed(body)
+    host = urllib.parse.urlparse(base).netloc
+    out, seen = [], set()
+    for href in p.links:
+        u = urllib.parse.urljoin(base, html.unescape(href)).split("#")[0]
+        if urllib.parse.urlparse(u).netloc != host: continue
+        path = urllib.parse.urlparse(u).path
+        # article-like: long slug or numeric id, skip category/tag pages
+        if re.search(r"/(category|tag|author|page|about|contact|privacy)/", path): continue
+        if len(path) > 25 and (path.count("-") >= 2 or re.search(r"/\d{4,}", path)):
+            if u not in seen: seen.add(u); out.append(u)
+    return out
+
+def scrape_article(url, source):
+    try:
+        _, body = fetch(url, timeout=10)
+    except Exception:
+        return None
+    p = Meta(); p.feed(body); m = p.m
+    title = m.get("og:title") or m.get("twitter:title") or m.get("h1") or m.get("title") or ""
+    desc = m.get("og:description") or m.get("description") or m.get("twitter:description") or ""
+    img = m.get("og:image") or m.get("twitter:image") or m.get("img") or ""
+    if img: img = urllib.parse.urljoin(url, img)
+    title = re.sub(r"\s+", " ", title).strip()
+    desc = re.sub(r"\s+", " ", desc).strip()[:600]
+    if len(title) < 15: return None
+    if re.search(r"(breaking news|online news|home page|24 hours online)", title, re.I): return None
+    return {"title": title, "description": desc, "image": img, "cover": img,
+            "source": source, "time": m.get("article:published_time", "")}
+
+def scrape_site(name, base, per_site=6):
+    try:
+        final, body = fetch(base, timeout=12)
+    except Exception:
+        return []
+    links = article_links(final, body)[:per_site * 2]
+    out = []
+    with cf.ThreadPoolExecutor(max_workers=8) as ex:
+        for item in ex.map(lambda u: scrape_article(u, name), links):
+            if item and item["image"]:
+                out.append(item)
+                if len(out) >= per_site: break
+    return out
+
+def get_news(limit=50, query="", force=False):
+    now = time.time()
+    if force or now - _cache["at"] > TTL or not _cache["data"]:
+        items, seen = [], set()
+        with cf.ThreadPoolExecutor(max_workers=24) as ex:
+            futs = [ex.submit(scrape_site, n, u) for n, u in SITES]
+            for f in cf.as_completed(futs):
+                try:
+                    for it in f.result():
+                        key = it["title"].lower()[:80]
+                        if key not in seen: seen.add(key); items.append(it)
+                except Exception: pass
+        items.sort(key=lambda x: x["time"], reverse=True)
+        if items: _cache.update(at=now, data=items)
+    data = _cache["data"]
+    if query:
+        words = query.lower().split()
+        data = [d for d in data if all(w in (d["title"] + " " + d["description"] + " " + d["source"]).lower() for w in words)]
+    return data[:limit]
+
+if __name__ == "__main__":
+    import json, sys
+    t0 = time.time(); news = get_news(20, " ".join(sys.argv[1:]))
+    print(json.dumps({"count": len(news), "seconds": round(time.time() - t0, 1), "result": news},
+                     ensure_ascii=False, indent=1))
