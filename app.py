@@ -110,26 +110,34 @@ class H(BaseHTTPRequestHandler):
         elif u.path in ("/api/download", "/api/paper"):
             self.handle_download(u, q)
         elif u.path == "/api/cover":
-            import html as _h
-            title = _h.escape(q.get("title", ["Past Paper"])[0][:80])
-            source = _h.escape(q.get("source", ["LK PassPaper"])[0][:40])
-            words = title.split(); lines, cur = [], ""
-            for w in words:
-                if len(cur + " " + w) > 26: lines.append(cur); cur = w
-                else: cur = (cur + " " + w).strip()
-            if cur: lines.append(cur)
-            tspans = "".join(f'<tspan x="400" dy="{0 if i==0 else 52}">{l}</tspan>' for i, l in enumerate(lines[:4]))
-            svg = f"""<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800'>
-<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>
-<stop offset='0' stop-color='#0f172a'/><stop offset='1' stop-color='#7c2d12'/></linearGradient></defs>
-<rect width='800' height='800' fill='url(#g)'/>
-<rect x='40' y='40' width='720' height='720' fill='none' stroke='#facc15' stroke-width='6' rx='24'/>
-<text x='400' y='170' font-size='90' text-anchor='middle'>📚</text>
-<text x='400' y='300' font-family='sans-serif' font-size='44' font-weight='bold' fill='#ffffff' text-anchor='middle'>{tspans}</text>
-<text x='400' y='680' font-family='sans-serif' font-size='32' fill='#facc15' text-anchor='middle'>{source}</text>
-<text x='400' y='725' font-family='sans-serif' font-size='24' fill='#e2e8f0' text-anchor='middle'>LK PassPaper</text></svg>"""
-            b = svg.encode(); self.send_response(200)
-            self.send_header("Content-Type", "image/svg+xml")
+            title = q.get("title", ["Past Paper"])[0][:90]
+            source = q.get("source", ["LK PassPaper"])[0][:40]
+            try:
+                from PIL import Image, ImageDraw, ImageFont
+                import io
+                img = Image.new("RGB", (800, 800), (15, 23, 42))
+                d = ImageDraw.Draw(img)
+                for y in range(800):
+                    d.line([(0, y), (800, y)], fill=(15 + y // 8, 23 + y // 20, 42))
+                d.rounded_rectangle([40, 40, 760, 760], 24, outline=(250, 204, 21), width=6)
+                try: big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 46)
+                except Exception: big = ImageFont.load_default()
+                try: small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 32)
+                except Exception: small = ImageFont.load_default()
+                words, lines, cur = title.split(), [], ""
+                for w in words:
+                    if len(cur + " " + w) > 24: lines.append(cur); cur = w
+                    else: cur = (cur + " " + w).strip()
+                if cur: lines.append(cur)
+                y = 280
+                for l in lines[:5]:
+                    d.text((400, y), l, font=big, fill=(255, 255, 255), anchor="mm"); y += 58
+                d.text((400, 660), source, font=small, fill=(250, 204, 21), anchor="mm")
+                d.text((400, 710), "LK PassPaper", font=small, fill=(226, 232, 240), anchor="mm")
+                buf = io.BytesIO(); img.save(buf, "PNG"); b = buf.getvalue(); ctype = "image/png"
+            except Exception:
+                b = b""; ctype = "image/png"
+            self.send_response(200); self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", "public, max-age=86400")
             self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
         elif u.path == "/api/sites":
