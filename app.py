@@ -146,9 +146,9 @@ class H(BaseHTTPRequestHandler):
             query = q.get("q", [""])[0]
             if not nw._cache["data"]:
                 threading.Thread(target=lambda: nw.get_news(100), daemon=True).start()
-                data = nw.get_news(limit, query)  # first load waits once
+                data = nw.get_news(limit, query, lang=q.get("lang", ["si"])[0])
             else:
-                data = nw.get_news(limit, query)
+                data = nw.get_news(limit, query, lang=q.get("lang", ["si"])[0])
             self.send_json({"status": bool(data), "count": len(data), "result": data, "results": data})
         elif u.path == "/api/sites":
             self.send_json({"sites": pp.load_sites()})
