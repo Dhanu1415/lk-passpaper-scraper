@@ -4,6 +4,7 @@ import json, os, threading, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import passpaper as pp
+import news as nw
 
 STATE = {"crawling": False, "log": []}
 INDEX = []          # in-RAM index = instant search
@@ -140,6 +141,15 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", "public, max-age=86400")
             self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        elif u.path == "/api/news":
+            limit = min(int(q.get("limit", ["20"])[0] or 20), 100)
+            query = q.get("q", [""])[0]
+            if not nw._cache["data"]:
+                threading.Thread(target=lambda: nw.get_news(100), daemon=True).start()
+                data = nw.get_news(limit, query)  # first load waits once
+            else:
+                data = nw.get_news(limit, query)
+            self.send_json({"status": bool(data), "count": len(data), "result": data, "results": data})
         elif u.path == "/api/sites":
             self.send_json({"sites": pp.load_sites()})
         else:
@@ -185,6 +195,7 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
+    threading.Thread(target=lambda: nw.get_news(100), daemon=True).start()  # warm news cache
     try:
         if load_index() == 0:
             threading.Thread(target=run_crawl, args=(200,), daemon=True).start()
