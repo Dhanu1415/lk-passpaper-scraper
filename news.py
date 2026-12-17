@@ -63,13 +63,13 @@ def article_links(base, body):
     p = Meta(); p.feed(body)
     host = urllib.parse.urlparse(base).netloc
     out, seen = [], set()
-    for href in p.links:
+    for href in p.links + re.findall(r'/(?:news)/\d{4,}', body):
         u = urllib.parse.urljoin(base, html.unescape(href)).split("#")[0]
         if urllib.parse.urlparse(u).netloc != host: continue
         path = urllib.parse.urlparse(u).path
         # article-like: long slug or numeric id, skip category/tag pages
-        if re.search(r"/(category|tag|author|page|about|contact|privacy)/", path): continue
-        if len(path) > 25 and (path.count("-") >= 2 or re.search(r"/\d{4,}", path)):
+        if re.search(r"/(category|tag|author|page|about|contact|privacy|cartoons|ruusara)/", path): continue
+        if (len(path) > 25 and (path.count("-") >= 2 or re.search(r"/\d{4,}", path))) or re.fullmatch(r"/news/\d+", path):
             if u not in seen: seen.add(u); out.append(u)
     return out
 
@@ -94,7 +94,8 @@ def scrape_article(url, source):
         t = re.sub(r"\s+", " ", html.unescape(t)).strip()
         if (len(t) > 60 and t not in clean and t.count("·") < 3
                 and "external website" not in t and t.count("News /") < 2
-                and "ජනප්‍රිය පුවත්" not in t and "නවතම" not in t[:20]):
+                and "ජනප්‍රිය පුවත්" not in t and "නවතම" not in t[:20]
+                and not re.search(r"(Contact Us|About Us|Archive|Copyright|Follow .* on:|Tel \+94|@derana|Macroentertainment|All rights reserved|Home උණුසුම්)", t)):
             clean.append(t)
     full = "\n\n".join(clean)[:3500]
     return {"title": title, "description": desc, "body": full or desc, "image": img, "cover": img,
@@ -154,7 +155,8 @@ def get_news(limit=50, query="", force=False, lang="si"):
         data = [d for d in data if not re.search(r"[\u0D80-\u0DFF]", d["title"])]
     if query:
         words = query.lower().split()
-        hits = [d for d in data if all(w in (d["title"] + " " + d["description"] + " " + d["source"]).lower() for w in words)]
+        by_source = [d for d in data if query in d["source"].lower()]
+        hits = by_source or [d for d in data if all(w in (d["title"] + " " + d["description"] + " " + d["source"]).lower() for w in words)]
         data = hits or data  # no match -> latest news, never empty
     return data[:limit]
 
