@@ -90,7 +90,26 @@ def scrape_article(url, source):
     return {"title": title, "description": desc, "image": img, "cover": img,
             "source": source, "time": m.get("article:published_time", "")}
 
+def scrape_hiru(per_site=6):
+    try:
+        _, idx = fetch("https://www.hirunews.lk/sitemap.xml", timeout=12, max_bytes=400_000)
+        chunks = re.findall(r"sinhala-(\d+)\.xml", idx)
+        if not chunks: return []
+        _, body = fetch(f"https://www.hirunews.lk/sitemaps/sinhala-{max(map(int,chunks))}.xml", timeout=12, max_bytes=2_000_000)
+        urls = [u for u in re.findall(r"<loc>([^<]+)</loc>", body) if re.search(r"/\d{5,}/", u)][-per_site*2:]
+        out = []
+        with cf.ThreadPoolExecutor(max_workers=8) as ex:
+            for item in ex.map(lambda u: scrape_article(u, "Hiru News"), reversed(urls)):
+                if item and item["image"] and re.search(r"[\u0D80-\u0DFF]", item["title"]):
+                    item["description"] = item["description"].replace(". Most visited website in Sri Lanka.", "")
+                    out.append(item)
+                    if len(out) >= per_site: break
+        return out
+    except Exception:
+        return []
+
 def scrape_site(name, base, per_site=6):
+    if "hirunews" in base: return scrape_hiru(per_site)
     try:
         final, body = fetch(base, timeout=12)
     except Exception:
@@ -125,7 +144,8 @@ def get_news(limit=50, query="", force=False, lang="si"):
         data = [d for d in data if not re.search(r"[\u0D80-\u0DFF]", d["title"])]
     if query:
         words = query.lower().split()
-        data = [d for d in data if all(w in (d["title"] + " " + d["description"] + " " + d["source"]).lower() for w in words)]
+        hits = [d for d in data if all(w in (d["title"] + " " + d["description"] + " " + d["source"]).lower() for w in words)]
+        data = hits or data  # no match -> latest news, never empty
     return data[:limit]
 
 if __name__ == "__main__":
