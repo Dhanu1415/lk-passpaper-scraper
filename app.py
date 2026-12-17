@@ -149,7 +149,25 @@ class H(BaseHTTPRequestHandler):
                 data = nw.get_news(limit, query, lang=q.get("lang", ["si"])[0])
             else:
                 data = nw.get_news(limit, query, lang=q.get("lang", ["si"])[0])
+            for d in data:
+                if d.get("image"):
+                    d["imageProxy"] = "https://lk-passpaper-54fd036610a7.herokuapp.com/api/image?url=" + urllib.parse.quote(d["image"], safe="")
             self.send_json({"status": bool(data), "count": len(data), "result": data, "results": data})
+        elif u.path == "/api/image":
+            url = q.get("url", [""])[0]
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": pp.UA})
+                with urllib.request.urlopen(req, timeout=20) as r: raw = r.read(8_000_000)
+                from PIL import Image
+                import io
+                img = Image.open(io.BytesIO(raw)).convert("RGB")
+                if img.width > 1280: img = img.resize((1280, int(img.height * 1280 / img.width)))
+                buf = io.BytesIO(); img.save(buf, "JPEG", quality=85); b = buf.getvalue()
+                self.send_response(200); self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+            except Exception as e:
+                self.send_json({"error": str(e)})
         elif u.path == "/api/sites":
             self.send_json({"sites": pp.load_sites()})
         else:
