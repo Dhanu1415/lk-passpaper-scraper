@@ -24,6 +24,34 @@ def run_crawl(pages):
     except Exception as e: STATE["log"].append(f"error: {e}")
     STATE["crawling"] = False
 
+
+import re as _re
+GENERIC = {"download","click here","here","pdf","view","open","get","file",""}
+def clean_title(title, url):
+    t = (title or "").strip()
+    if t.lower() in GENERIC or len(t) < 4:
+        name = urllib.parse.unquote(url.rstrip("/").split("/")[-1])
+        name = _re.sub(r"\.(pdf|PDF)$", "", name)
+        # papermaster api slug is in path segment before /download/
+        m = _re.search(r"/papers/([^/]+)/download/", url)
+        if m: name = m.group(1)
+        t = name
+    t = _re.sub(r"\.pdf$", "", t, flags=_re.I)
+    t = _re.sub(r"[_\-]+", " ", t)
+    t = _re.sub(r"\s+", " ", t).strip()
+    t = _re.sub(r"\b(\d{4})\s*(al|ol)\b", lambda m: f"{m.group(1)} {m.group(2).upper()}", t, flags=_re.I)
+    t = _re.sub(r"\b(al|ol)\b", lambda m: m.group(1).upper(), t, flags=_re.I)
+    t = _re.sub(r"\bict\b", "ICT", t, flags=_re.I)
+    return t.title().replace("Al ", "A/L ").replace("Ol ", "O/L ").replace("Ict", "ICT")
+def describe(title, source):
+    y = _re.search(r"(19|20)\d{2}", title)
+    med = next((m for m in ("Sinhala","Tamil","English") if m.lower() in title.lower()), "")
+    exam = "A/L" if "A/L" in title else "O/L" if "O/L" in title else ""
+    bits = [b for b in [exam, y.group(0) if y else "", med + " Medium" if med else "", "Past Paper"] if b]
+    return " · ".join(bits) + f" — {source}"
+def cover_url(title, source):
+    return "/api/cover?title=" + urllib.parse.quote(title) + "&source=" + urllib.parse.quote(source)
+
 PAGE = """<!doctype html><html lang="si"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LK PassPaper</title><style>
@@ -64,8 +92,15 @@ class H(BaseHTTPRequestHandler):
             if query in SEARCH_CACHE: return self.send_json(SEARCH_CACHE[query])
             if not INDEX: load_index()
             words = query.split()
-            hits = [{"url": r[0], "pdfUrl": r[0], "title": r[1] or r[0].split("/")[-1], "source": r[2]}
-                    for r in INDEX if all(w in (r[0] + " " + r[1]).lower() for w in words)][:100]
+            hits = []
+            for r in INDEX:
+                if not all(w in (r[0] + " " + r[1]).lower() for w in words): continue
+                title = clean_title(r[1], r[0])
+                cov = "https://lk-passpaper-54fd036610a7.herokuapp.com" + cover_url(title, r[2])
+                hits.append({"url": r[0], "pdfUrl": r[0], "title": title, "name": title,
+                             "fileName": title + ".pdf", "description": describe(title, r[2]),
+                             "source": r[2], "cover": cov, "image": cov, "thumbnail": cov})
+                if len(hits) >= 100: break
             out = {"status": bool(hits), "count": len(hits), "result": hits, "results": hits}
             if len(SEARCH_CACHE) < 500: SEARCH_CACHE[query] = out
             self.send_json(out)
@@ -74,6 +109,29 @@ class H(BaseHTTPRequestHandler):
             self.send_json({"indexed": n, **STATE})
         elif u.path in ("/api/download", "/api/paper"):
             self.handle_download(u, q)
+        elif u.path == "/api/cover":
+            import html as _h
+            title = _h.escape(q.get("title", ["Past Paper"])[0][:80])
+            source = _h.escape(q.get("source", ["LK PassPaper"])[0][:40])
+            words = title.split(); lines, cur = [], ""
+            for w in words:
+                if len(cur + " " + w) > 26: lines.append(cur); cur = w
+                else: cur = (cur + " " + w).strip()
+            if cur: lines.append(cur)
+            tspans = "".join(f'<tspan x="400" dy="{0 if i==0 else 52}">{l}</tspan>' for i, l in enumerate(lines[:4]))
+            svg = f"""<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800'>
+<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>
+<stop offset='0' stop-color='#0f172a'/><stop offset='1' stop-color='#7c2d12'/></linearGradient></defs>
+<rect width='800' height='800' fill='url(#g)'/>
+<rect x='40' y='40' width='720' height='720' fill='none' stroke='#facc15' stroke-width='6' rx='24'/>
+<text x='400' y='170' font-size='90' text-anchor='middle'>📚</text>
+<text x='400' y='300' font-family='sans-serif' font-size='44' font-weight='bold' fill='#ffffff' text-anchor='middle'>{tspans}</text>
+<text x='400' y='680' font-family='sans-serif' font-size='32' fill='#facc15' text-anchor='middle'>{source}</text>
+<text x='400' y='725' font-family='sans-serif' font-size='24' fill='#e2e8f0' text-anchor='middle'>LK PassPaper</text></svg>"""
+            b = svg.encode(); self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
         elif u.path == "/api/sites":
             self.send_json({"sites": pp.load_sites()})
         else:
