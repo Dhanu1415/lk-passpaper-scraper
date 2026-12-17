@@ -6,12 +6,21 @@ from pathlib import Path
 import passpaper as pp
 
 STATE = {"crawling": False, "log": []}
+INDEX = []          # in-RAM index = instant search
+SEARCH_CACHE = {}   # query -> response
+PDF_CACHE = {}      # url -> bytes (LRU-ish, capped)
+def load_index():
+    global INDEX
+    try: INDEX = pp.db().execute("SELECT url,title,source FROM papers").fetchall()
+    except Exception: INDEX = []
+    SEARCH_CACHE.clear()
+    return len(INDEX)
 
 def run_crawl(pages):
     STATE["crawling"] = True; STATE["log"] = ["crawl started"]
     class A: pass
     a = A(); a.pages = pages; a.query = ""; a.site = ""; a.respect_robots = False
-    try: pp.cmd_crawl(a); STATE["log"].append("done")
+    try: pp.cmd_crawl(a); load_index(); STATE["log"].append("done")
     except Exception as e: STATE["log"].append(f"error: {e}")
     STATE["crawling"] = False
 
@@ -51,12 +60,15 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
         elif u.path == "/api/search":
-            words = q.get("q", [""])[0].lower().split()
-            con = pp.db()
-            rows = con.execute("SELECT url,title,source FROM papers").fetchall()
-            hits = [{"url": r[0], "title": r[1], "source": r[2]} for r in rows
-                    if all(w in (r[0] + " " + r[1]).lower() for w in words)][:100]
-            self.send_json({"count": len(hits), "results": hits})
+            query = q.get("q", [""])[0].lower()
+            if query in SEARCH_CACHE: return self.send_json(SEARCH_CACHE[query])
+            if not INDEX: load_index()
+            words = query.split()
+            hits = [{"url": r[0], "pdfUrl": r[0], "title": r[1] or r[0].split("/")[-1], "source": r[2]}
+                    for r in INDEX if all(w in (r[0] + " " + r[1]).lower() for w in words)][:100]
+            out = {"status": bool(hits), "count": len(hits), "result": hits, "results": hits}
+            if len(SEARCH_CACHE) < 500: SEARCH_CACHE[query] = out
+            self.send_json(out)
         elif u.path == "/api/status":
             con = pp.db(); n = con.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
             self.send_json({"indexed": n, **STATE})
@@ -70,7 +82,8 @@ class H(BaseHTTPRequestHandler):
         url = q.get("url", [""])[0]
         if not url:  # search best match
             words = q.get("q", [""])[0].lower().split()
-            con = pp.db(); rows = con.execute("SELECT url,title FROM papers").fetchall()
+            if not INDEX: load_index()
+            rows = [(r[0], r[1]) for r in INDEX]
             hits = [r for r in rows if all(w in (r[0]+" "+r[1]).lower() for w in words)]
             hits.sort(key=lambda r: -sum(w in r[1].lower() for w in words))
             if not hits: return self.send_json({"error": "no paper found", "q": q.get("q",[""])[0]})
@@ -78,9 +91,14 @@ class H(BaseHTTPRequestHandler):
         if not url.startswith(("http://", "https://")):
             return self.send_json({"error": "bad url"})
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": pp.UA})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                data = r.read()
+            if url in PDF_CACHE:
+                data = PDF_CACHE[url]
+            else:
+                req = urllib.request.Request(url, headers={"User-Agent": pp.UA})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    data = r.read()
+                if sum(len(v) for v in PDF_CACHE.values()) < 80_000_000:
+                    PDF_CACHE[url] = data
             name = urllib.parse.unquote(url.rstrip("/").split("/")[-1]) or "paper.pdf"
             if not name.lower().endswith(".pdf"): name += ".pdf"
             self.send_response(200)
@@ -102,7 +120,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
     try:
-        if pp.db().execute("SELECT COUNT(*) FROM papers").fetchone()[0] == 0:
+        if load_index() == 0:
             threading.Thread(target=run_crawl, args=(200,), daemon=True).start()
     except Exception: pass
     print(f"LK PassPaper on :{port}")
