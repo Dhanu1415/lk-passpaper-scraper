@@ -1,1 +1,69 @@
-{"sites":[{"name":"GovDoc","note":"Grade 5 / O/L / A/L / gov exams","url":"https://govdoc.lk/category/past-papers"},{"name":"Exam1st","note":"O/L A/L Scholarship, 3 mediums","url":"https://exam1st.com/"},{"name":"PACE Institute","note":"Grade 5 / O/L / A/L + marking schemes","url":"https://www.paceinstitute.lk/pace-knowledge-society/past-papers/"},{"name":"Notes.lk","note":"notes + past papers","url":"https://www.notes.lk/"},{"name":"pastpapersLK","note":"1990-2026 archive","url":"https://pastpaper.com.lk/"},{"name":"PastPapersClub","note":"O/L A/L term tests","url":"https://www.pastpapers.club/"},{"name":"PaperMaster","note":"13,995 papers claimed","url":"https://papermaster.lk/"},{"name":"Learnster","note":"O/L A/L filter by year/medium","url":"https://www.learnster.lk/past-papers"},{"name":"StudyBank","note":"paid membership - public pages only","url":"https://www.studybank.lk/"}]}
+{
+ "sites": [
+  {
+   "name": "GovDoc",
+   "note": "Grade 5 / O/L / A/L / gov exams",
+   "url": "https://govdoc.lk/category/past-papers"
+  },
+  {
+   "name": "Exam1st",
+   "note": "O/L A/L Scholarship, 3 mediums",
+   "url": "https://exam1st.com/"
+  },
+  {
+   "name": "PACE Institute",
+   "note": "Grade 5 / O/L / A/L + marking schemes",
+   "url": "https://www.paceinstitute.lk/pace-knowledge-society/past-papers/"
+  },
+  {
+   "name": "Notes.lk",
+   "note": "notes + past papers",
+   "url": "https://www.notes.lk/"
+  },
+  {
+   "name": "pastpapersLK",
+   "note": "1990-2026 archive",
+   "url": "https://pastpaper.com.lk/"
+  },
+  {
+   "name": "PastPapersClub",
+   "note": "O/L A/L term tests",
+   "url": "https://www.pastpapers.club/"
+  },
+  {
+   "name": "PaperMaster",
+   "note": "13,995 papers claimed",
+   "url": "https://papermaster.lk/"
+  },
+  {
+   "name": "Learnster",
+   "note": "O/L A/L filter by year/medium",
+   "url": "https://www.learnster.lk/past-papers"
+  },
+  {
+   "name": "StudyBank",
+   "note": "paid membership - public pages only",
+   "url": "https://www.studybank.lk/"
+  },
+  {
+   "name": "Wikipedia SI",
+   "url": "https://si.wikipedia.org/wiki/",
+   "note": "wiki"
+  },
+  {
+   "name": "Wikipedia EN",
+   "url": "https://en.wikipedia.org/wiki/Sri_Lanka",
+   "note": "wiki"
+  },
+  {
+   "name": "Wikisource",
+   "url": "https://si.wikisource.org/wiki/",
+   "note": "wiki books/texts"
+  },
+  {
+   "name": "Wikibooks",
+   "url": "https://en.wikibooks.org/wiki/",
+   "note": "wiki textbooks"
+  }
+ ]
+}
