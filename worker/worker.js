@@ -193,7 +193,7 @@ async function searchNews(query,limit=20,lang="si"){
 const GENERIC=new Set(["download","click here","here","pdf","view","open","get","file",""]);
 function cleanTitle(title,url){
   let t=(title||"").trim();
-  if(GENERIC.has(t.toLowerCase())||t.length<4){
+  if(GENERIC.has(t.toLowerCase())||t.length<4||/^download( full paper| paper| now)?$/i.test(t)){
     let name=decodeURIComponent(url.replace(/\/$/,"").split("/").pop()||"");
     name=name.replace(/\.(pdf)$/i,"");
     const m=url.match(/\/papers\/([^/]+)\/download\//); if(m)name=m[1];
