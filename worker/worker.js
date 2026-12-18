@@ -234,107 +234,91 @@ function coverSvg(title,source){
   return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#7a172a"/></linearGradient></defs><rect width="800" height="800" fill="url(#g)"/><rect x="40" y="40" width="720" height="720" rx="24" fill="none" stroke="#facc15" stroke-width="6"/><text y="280" font-family="sans-serif" font-size="46" font-weight="bold" fill="#fff" text-anchor="middle">${tspans}</text><text x="400" y="660" font-family="sans-serif" font-size="32" fill="#facc15" text-anchor="middle">${esc(source)}</text><text x="400" y="710" font-family="sans-serif" font-size="32" fill="#e2e8f0" text-anchor="middle">LK PassPaper</text></svg>`;
 }
 
-// --- Pinterest image search ---
+// --- Pinterest image search (Pinterest.com only, strict relevance) ---
 const pinKey=u=>{const m=String(u||'').match(/pinimg\.com\/(?:originals|\d+x(?:\d+)?)\/(.+)$/);return m?m[1].split('?')[0]:String(u||'');};
 const pinOrig=u=>String(u||'').replace(/i\.pinimg\.com\/(?:\d+x\d*|564x|736x|474x|236x)\//,'i.pinimg.com/originals/');
-async function pinFetch(url,timeout=8000){
-  const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);
-  try{const r=await fetch(url,{headers:{"User-Agent":UA,"Accept-Language":"en-US,en;q=0.9",Accept:"text/html,application/xhtml+xml"},signal:c.signal,redirect:"follow"});
-  return{r,txt:(await r.text()).slice(0,2500000)};}finally{clearTimeout(t);}
+const pinNorm=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/w/g,'v').replace(/rajamaha/g,'raja maha').replace(/viharaya/g,'vihara').replace(/[^a-z0-9\u0D80-\u0DFF]+/g,' ').replace(/\s+/g,' ').trim();
+const PIN_STOP=new Set(['the','and','for','with','from','this','that','image','images','photo','photos','picture','pictures','pin','pins','pinterest','sri','lanka']);
+function pinWords(q){return [...new Set(pinNorm(q).split(' ').filter(w=>w.length>=3&&!PIN_STOP.has(w)))];}
+function pinWordHit(word,hay){
+  if(hay.includes(word))return true;
+  const stem=word.replace(/(ies|es|s)$/,'');
+  if(stem.length>=3&&hay.includes(stem))return true;
+  // compound/hashtag forms e.g. goofycat, aestheticwallpaper
+  return word.length>=3&&hay.replace(/ /g,'').includes(word);
 }
-async function pinterestDirect(q,limit){
-  const out=[],seen=new Set();
-  try{
-    const {txt}=await pinFetch("https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q));
-    const clean=txt.replace(/\\u002F/g,"/").replace(/\\\//g,"/").replace(/&amp;/g,"&");
-    // Rich JSON: orig image objects with dimensions
-    const re=/"orig":\{"url":"(https:\/\/i\.pinimg\.com\/[^"]+)","width":(\d+),"height":(\d+)\}/g;let m;
-    while((m=re.exec(clean))&&out.length<limit){
-      const k=pinKey(m[1]);if(seen.has(k))continue;seen.add(k);
-      out.push({title:q+" — Pinterest Pin",image:pinOrig(m[1]),thumbnail:m[1].replace("/originals/","/736x/"),source:"pinterest",page:"https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q),width:+m[2]||null,height:+m[3]||null});
-    }
-    // Any pinimg image URLs in page
-    const re2=/https:\/\/i\.pinimg\.com\/(?:originals|736x|564x|474x|236x)\/[A-Za-z0-9\/._-]+\.(?:jpg|jpeg|png|webp)/g;
-    while((m=re2.exec(clean))&&out.length<limit){
-      const k=pinKey(m[0]);if(seen.has(k))continue;seen.add(k);
-      const w=(m[0].match(/pinimg\.com\/(\d+)x/)||[])[1];
-      out.push({title:q+" — Pinterest Pin",image:pinOrig(m[0]),thumbnail:m[0].includes("/originals/")?m[0].replace("/originals/","/736x/"):m[0],source:"pinterest",page:"https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q),width:w?+w:null,height:null});
-    }
-  }catch{}
-  return out;
+function pinScore(q,item){
+  const words=pinWords(q); if(!words.length)return 0;
+  const title=pinNorm(item._title), all=pinNorm(item._all);
+  const matched=words.filter(w=>pinWordHit(w,all));
+  const titleMatched=words.filter(w=>pinWordHit(w,title));
+  // Distinctive word = longest query word (e.g. maligavila). It MUST match,
+  // so "Muthiyangana Rajamaha Viharaya" can never pass for maligavila query.
+  const distinctive=[...words].sort((a,b)=>b.length-a.length)[0];
+  if(!pinWordHit(distinctive,all))return -1;
+  const need=words.length===1?1:words.length===2?2:Math.ceil(words.length*0.66);
+  if(matched.length<need&&!pinWordHit(distinctive,title))return -1;
+  let score=matched.length*30+titleMatched.length*25;
+  if(title.includes(pinNorm(q)))score+=120;
+  else if(all.includes(pinNorm(q)))score+=70;
+  if(matched.length===words.length)score+=40;
+  score-=item._pos*0.15;
+  if(item.width&&item.height&&item.width>=700)score+=5;
+  return score;
 }
-async function pinterestBing(q,limit){
+async function pinterestPage(q,bookmark){
   const out=[];
   try{
-    const {txt}=await pinFetch("https://www.bing.com/images/search?q="+encodeURIComponent("site:pinterest.com "+q)+"&form=HDRSC2&first=1&adlt=moderate");
-    const re=/class="iusc"[^>]*m="([^"]+)"/g;let m;
-    while((m=re.exec(txt))&&out.length<limit){
-      try{const d=JSON.parse(m[1].replace(/&quot;/g,'"').replace(/&amp;/g,"&"));
-        if(!d.murl)continue;
-        if(!/pinterest\.|pinimg\.com/.test((d.purl||"")+" "+d.murl))continue;
-        out.push({title:unesc(d.t||q).replace(/\s*[-|]\s*Pinterest.*$/i,"").trim()||q,image:pinOrig(d.murl),thumbnail:d.turl||d.murl,source:"pinterest",page:d.purl||null,width:null,height:null});
-      }catch{}
-    }
-  }catch{}
-  return out;
-}
-
-async function pinterestResource(q,limit){
-  const out=[],seen=new Set();
-  try{
-    const data=JSON.stringify({options:{query:q,scope:"pins",bookmarks:[""],page_size:25,redux_normalize_feed:true},context:{}});
+    const data=JSON.stringify({options:{query:q,scope:"pins",bookmarks:[bookmark||""],page_size:50,redux_normalize_feed:true},context:{}});
     const url="https://www.pinterest.com/resource/BaseSearchResource/get/?source_url="+encodeURIComponent("/search/pins/?q="+q)+"&data="+encodeURIComponent(data);
-    const c=new AbortController();const t=setTimeout(()=>c.abort(),8000);
-    let txt="";try{const r=await fetch(url,{headers:{"User-Agent":UA,"Accept":"application/json","X-Requested-With":"XMLHttpRequest","X-Pinterest-PWS-Handler":"www/search/[scope].js","X-Pinterest-Source-Url":"/search/pins/?q="+encodeURIComponent(q)},signal:c.signal});txt=(await r.text()).slice(0,2500000);}finally{clearTimeout(t);}
-    try{const root=JSON.parse(txt);const stack=[root];let guard=0;
-      while(stack.length&&out.length<limit&&guard++<20000){const o=stack.pop();
-        if(!o||typeof o!=="object")continue;
-        const orig=o.images&&o.images.orig;
-        if(orig&&orig.url&&/pinimg\.com/.test(orig.url)){const k=pinKey(orig.url);
-          if(!seen.has(k)){seen.add(k);
-            out.push({title:unesc(o.grid_title||o.title||o.description||q+" — Pinterest Pin").replace(/\s+/g," ").trim().slice(0,120)||q,image:pinOrig(orig.url),thumbnail:orig.url.replace("/originals/","/736x/"),source:"pinterest",page:(o.id&&/^\d+$/.test(String(o.id)))?("https://www.pinterest.com/pin/"+o.id+"/"):("https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q)),width:orig.width||null,height:orig.height||null});}}
-        for(const v of Object.values(o))if(v&&typeof v==="object")stack.push(v);
-      }}catch{}
-    const clean=txt.replace(/\\u002F/g,"/").replace(/\\\//g,"/").replace(/&amp;/g,"&");
-    const re=/"orig":\{"url":"(https:\/\/i\.pinimg\.com\/[^"]+)","width":(\d+),"height":(\d+)\}/g;let m;
-    while((m=re.exec(clean))&&out.length<limit){const k=pinKey(m[1]);if(seen.has(k))continue;seen.add(k);
-      out.push({title:q+" — Pinterest Pin",image:pinOrig(m[1]),thumbnail:m[1].replace("/originals/","/736x/"),source:"pinterest",page:"https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q),width:+m[2]||null,height:+m[3]||null});}
-    const re2=/https:\/\/i\.pinimg\.com\/(?:originals|736x|564x|474x|236x)\/[A-Za-z0-9\/._-]+\.(?:jpg|jpeg|png|webp)/g;
-    while((m=re2.exec(clean))&&out.length<limit){const k=pinKey(m[0]);if(seen.has(k))continue;seen.add(k);
-      out.push({title:q+" — Pinterest Pin",image:pinOrig(m[0]),thumbnail:m[0].includes("/originals/")?m[0].replace("/originals/","/736x/"):m[0],source:"pinterest",page:"https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q),width:null,height:null});}
-  }catch{}
-  return out;
-}
-async function pinterestViaImg(q,limit,env){
-  const out=[];
-  try{
-    const target="https://lk-img.devofc.workers.dev/api/img?q="+encodeURIComponent("pinterest "+q)+"&limit=50";
-    const r=await (env.IMG?env.IMG.fetch(target,{headers:{"User-Agent":UA}}):fetch(target,{headers:{"User-Agent":UA}}));
-    const d=await r.json();
-    for(const x of (d.results||[])){
-      if(!/pinimg\.com|pinterest\./.test((x.image||"")+" "+(x.page||"")))continue;
-      out.push({title:x.title||q,image:pinOrig(x.image),thumbnail:x.thumbnail||x.image,source:"pinterest",page:x.page||null,width:x.width||null,height:x.height||null});
-      if(out.length>=limit)break;
-    }
-  }catch{}
-  return out;
+    const c=new AbortController();const t=setTimeout(()=>c.abort(),9000);
+    let root=null;
+    try{const r=await fetch(url,{headers:{"User-Agent":UA,"Accept":"application/json","X-Requested-With":"XMLHttpRequest","X-Pinterest-PWS-Handler":"www/search/[scope].js","X-Pinterest-Source-Url":"/search/pins/?q="+encodeURIComponent(q)},signal:c.signal});root=await r.json();}finally{clearTimeout(t);}
+    const rr=(root&&root.resource_response)||{};
+    const results=(rr.data&&rr.data.results)||[];
+    results.forEach((o,i)=>{
+      const orig=o.images&&o.images.orig;
+      if(!orig||!orig.url||!/pinimg\.com/.test(orig.url))return;
+      const board=(o.board&&o.board.name)||"";
+      const rich=(o.rich_summary&&o.rich_summary.display_name)||"";
+      const title=unesc(o.grid_title||o.title||rich||"").replace(/\s+/g," ").trim();
+      const desc=unesc(o.description||o.alt_text||o.seo_alt_text||o.auto_alt_text||"").replace(/\s+/g," ").trim();
+      out.push({
+        title:(title||desc||board||q).slice(0,120),
+        image:pinOrig(orig.url),
+        thumbnail:orig.url.replace("/originals/","/736x/"),
+        source:"pinterest",
+        page:"https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q),
+        width:orig.width||null,height:orig.height||null,
+        _title:title,_all:[title,desc,board,rich,o.link||"",o.domain||""].join(" "),_pos:i
+      });
+    });
+    return{items:out,bookmark:rr.bookmark||null};
+  }catch{return{items:out,bookmark:null};}
 }
 async function pinterestSearch(q,limit,env){
-  const cacheKey="pin:v4:"+q.toLowerCase();
-  if(env.CACHE){try{const c=await env.CACHE.get(cacheKey,"json");if(c&&c.length)return{results:c.slice(0,limit),cached:true};}catch{}}
-  const [direct,resource,bing,viaImg]=await Promise.all([pinterestDirect(q,50),pinterestResource(q,50),pinterestBing(q,50),pinterestViaImg(q,50,env)]);
-  const seen=new Set(),merged=[];
-  // Bing titles are richer: index by pin filename
-  const titles={};for(const b of [...bing,...viaImg])titles[pinKey(b.image)]=b;
-  for(const item of [...resource,...direct,...bing,...viaImg]){
+  const cacheKey="pin:v7strict:"+q.toLowerCase();
+  if(env.CACHE){try{const c=await env.CACHE.get(cacheKey,"json");if(c&&c.length)return{results:c.slice(0,limit),cached:true,sources:{pinterest:c.length}};}catch{}}
+  const words=pinWords(q);
+  const distinctive=[...words].sort((a,b)=>b.length-a.length)[0];
+  // Pinterest.com only. Pool: exact phrase, original, distinctive word, page 2.
+  const queries=[...new Set(['"'+q+'"',q,distinctive,distinctive&&distinctive.replace(/v/g,'w'),q.replace(/v/g,'w')].filter(Boolean))];
+  const pages=await Promise.all(queries.map(x=>pinterestPage(x,"")));
+  let pool=pages.flatMap(p=>p.items);
+  const bm=pages[1]&&pages[1].bookmark;
+  if(bm){const p2=await pinterestPage(q,bm);pool=pool.concat(p2.items.map((x,i)=>({...x,_pos:50+i})));}
+  const seen=new Set(),scored=[];
+  for(const item of pool){
     const k=pinKey(item.image);if(seen.has(k))continue;seen.add(k);
-    const b=titles[k];
-    if(b&&b.title&&!/Pinterest Pin$/.test(b.title))item.title=b.title;
-    if(b&&b.page&&/pinterest\.com\/pin\//.test(b.page))item.page=b.page;
-    merged.push(item);if(merged.length>=50)break;
+    const score=pinScore(q,item);
+    if(score<0)continue; // strict: drop unrelated, fewer/empty is fine
+    const{_title,_all,_pos,...pub}=item;
+    scored.push({...pub,score:Math.round(score)});
   }
+  scored.sort((a,b)=>b.score-a.score);
+  const merged=scored.slice(0,50);
   if(merged.length&&env.CACHE){try{await env.CACHE.put(cacheKey,JSON.stringify(merged),{expirationTtl:3600});}catch{}}
-  return{results:merged.slice(0,limit),cached:false,sources:{pinterest:direct.length,resource:resource.length,bing:bing.length,img:viaImg.length}};
+  return{results:merged.slice(0,limit),cached:false,sources:{pinterest:pool.length,matched:merged.length}};
 }
 
 const STAT_EPS=["/api/news","/api/search","/api/paper","/api/download","/api/cover","/api/image","/api/status","/api/sites","/api/img","/api/img/random","/api/img/status","/api/pinterest"];
