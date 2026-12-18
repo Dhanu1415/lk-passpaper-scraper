@@ -223,6 +223,16 @@ def _gnews_decode(aid):
         return None
 
 
+
+SOURCE_NAMES = {"newsfirst.lk": "Newsfirst", "sinhala.newsfirst.lk": "Newsfirst Sinhala",
+ "english.newsfirst.lk": "Newsfirst", "adaderana.lk": "Ada Derana", "sinhala.adaderana.lk": "Ada Derana Sinhala",
+ "hirunews.lk": "Hiru News", "srilankamirror.com": "Sri Lanka Mirror", "sinhala.srilankamirror.com": "Sri Lanka Mirror Sinhala",
+ "lankadeepa.lk": "Lankadeepa", "ada.lk": "Ada", "divaina.lk": "Divaina", "aruna.lk": "Aruna",
+ "lankacnews.com": "LankaCNews", "gossiplanka.com": "Gossip Lanka", "newswire.lk": "Newswire",
+ "mawbima.lk": "Mawbima", "dinamina.lk": "Dinamina"}
+def pretty_source(name):
+    return SOURCE_NAMES.get(name, name)
+
 def translate_si(text):
     import json as _json
     out = []
@@ -264,7 +274,7 @@ def search_news(query, limit=20, lang="si"):
         if "hirunews.lk" in orig:
             variants.insert(0, re.sub(r"hirunews\.lk/(english|en|goldfmnews)/", "hirunews.lk/", orig))
         for v in variants:
-            item = scrape_article(v, urllib.parse.urlparse(v).netloc.replace("www.", ""))
+            item = scrape_article(v, pretty_source(urllib.parse.urlparse(v).netloc.replace("www.", "")))
             if item and item["image"] and len(item["body"]) > 150 and "Sri Lanka News |" not in item["title"]:
                 if lang == "si" and not re.search(r"[\u0D80-\u0DFF]", item["title"]):
                     item["title"] = translate_si(item["title"])
