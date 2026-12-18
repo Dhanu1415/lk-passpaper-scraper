@@ -435,10 +435,10 @@ pre.json{background:#020617;border:1px solid #334155;border-radius:14px;padding:
 var EPS=[
 ["📰 News",[["/api/news","Latest 20 Sinhala news items — title, description, body, image, source and date"],["/api/news?lang=en","English news — latest Sri Lanka news in English"],["/api/news?q=hiru","Search news by keyword or source — e.g. hiru, derana, cricket"]]],
 ["📄 Pass Papers",[["/api/search?q=2025%20AL%20ICT","Search past papers — results with title, description and cover image"],["/api/paper?q=2025%20AL%20ICT","Download the best-matching paper PDF directly"],["/api/download?q=2025%20AL%20ICT","PDF download — by ?q= search or a direct ?url= link"],["/api/cover?title=2025%20A%2FL%20ICT&source=PACE%20Institute","Paper cover image — pass ?title= and ?source="]]],
-["🛠️ Other",[["/api/image?url=https%3A%2F%2Fwww.hirunews.lk%2Ffavicon.ico","Image proxy — pass an image link as ?url= to load it"],["/api/status","API status — indexed paper count and runtime"],["/api/sites","List of news and paper source sites"],["/api/stats","Request analytics — total, today, by endpoint, last 7 days"]]]];
+["🛠️ Other",[["/api/image?url=https%3A%2F%2Fwww.google.com%2Ffavicon.ico","Image proxy — pass an image link as ?url= to load it"],["/api/status","API status — indexed paper count and runtime"],["/api/sites","List of news and paper source sites"],["/api/stats","Request analytics — total, today, by endpoint, last 7 days"]]]];
 var IMGEPS=[["🖼️ Image API Endpoints",[["/api/img?q=Sri%20Lanka&limit=20","Image search — best matches first (limit up to 50, safe=strict|moderate|off)"],["/api/img?q=cat&limit=10","Example — put your search term in ?q="],["/api/img/random?q=nature","One random image — set the topic with ?q="],["/api/img/status","Image API status"]]]];
 function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function card(u,d){return '<div class="card" data-url="'+esc(u)+'"><div class="path">'+esc(decodeURIComponent(u))+'</div><div class="desc">'+esc(d)+'</div><div class="cardbtns"><button class="btn small primary" data-b="test" type="button">▶ Test</button><button class="btn small" data-b="copy" type="button">📋 Copy Endpoint</button><button class="btn small" data-b="web" type="button">🌐 View Web</button><button class="btn small" data-b="open" type="button">↗ Open</button></div></div>'}
+function card(u,d){return '<div class="card" data-url="'+esc(u)+'"><div class="path">'+esc(decodeURIComponent(u))+'</div><div class="desc">'+esc(d)+'</div><div class="cardbtns"><button class="btn small primary" data-b="test" type="button">▶ Test</button><button class="btn small" data-b="copy" type="button">📋 Copy Endpoint</button><button class="btn small" data-b="open" type="button">↗ Open</button></div></div>'}
 function render(list){return list.map(function(s){return '<h2>'+s[0]+'</h2><div class="grid">'+s[1].map(function(e){return card(e[0],e[1])}).join('')+'</div>'}).join('')}
 document.getElementById('sections').innerHTML=render(EPS);
 document.getElementById('imgsection').innerHTML=render(IMGEPS);
@@ -461,32 +461,19 @@ async function testEndpoint(u,openIt){
  try{
   var r=await apiFetch(u);var ms=Math.round(performance.now()-t0);var ct=r.headers.get('content-type')||'';
   if(r.status===401){openSheet('<h3>🔐 Token Rejected</h3><p>Your saved token is invalid or was deleted. Generate or set a new one.</p><div class="row"><button class="btn primary" onclick="closeSheet();startGenerate()">🔑 Generate Token</button><button class="btn" onclick="closeSheet()">Close</button></div>');return}
-  if(ct.indexOf('json')>-1){var d=await r.json();var full=JSON.stringify(d,null,2);var txt=full;if(txt.length>30000)txt=txt.slice(0,30000)+'\\n… (truncated in view, Copy JSON copies all)';
-   openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · JSON</p><pre class="json">'+esc(txt)+'</pre><div class="row"><button class="btn primary" id="cpjson">📋 Copy JSON</button><button class="btn" id="vwbtn">🌐 View Web</button><button class="btn" id="cpbtn">📋 Copy Endpoint</button><button class="btn" onclick="closeSheet()">Close</button></div>');
-   document.getElementById('cpjson').onclick=function(){copyText(full,'📋 JSON copied')};
-   document.getElementById('vwbtn').onclick=function(){viewWeb(u)};
+  if(ct.indexOf('json')>-1){var d=await r.json();var full=JSON.stringify(d,null,2);var txt=full;if(txt.length>30000)txt=txt.slice(0,30000)+'\\n… (truncated in view)';
+   openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · JSON</p><pre class="json">'+esc(txt)+'</pre><div class="row"><button class="btn primary" id="cpbtn">📋 Copy Endpoint</button><button class="btn" onclick="closeSheet()">Close</button></div>');
    document.getElementById('cpbtn').onclick=function(){copyEp(u)};}
   else{var blob=await r.blob();var url=URL.createObjectURL(blob);
-   if(ct.indexOf('image')>-1&&!openIt)openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'</p><img class="viewimg" src="'+url+'"><div class="row"><button class="btn primary" id="vwbtn">🌐 View Web</button><a class="btn" href="'+url+'" target="_blank" rel="noopener">↗ Open Full</a><button class="btn" onclick="closeSheet()">Close</button></div>');document.getElementById('vwbtn').onclick=function(){viewWeb(u)};
-   else{window.open(url,'_blank');openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'<br>Opened in a new tab (token sent securely, not in the link).</p><div class="row"><button class="btn primary" id="vwbtn">🌐 View Web</button><a class="btn" href="'+url+'" download>⬇ Download</a><button class="btn" onclick="closeSheet()">Close</button></div>');document.getElementById('vwbtn').onclick=function(){viewWeb(u)};}}
+   if(ct.indexOf('image')>-1&&!openIt){openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'</p><img class="viewimg" src="'+url+'"><div class="row"><a class="btn primary" href="'+url+'" target="_blank" rel="noopener">↗ Open Full</a><button class="btn" onclick="closeSheet()">Close</button></div>')}
+   else{window.open(url,'_blank');openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'<br>Opened in a new tab (token sent securely, not in the link).</p><div class="row"><a class="btn primary" href="'+url+'" download>⬇ Download</a><button class="btn" onclick="closeSheet()">Close</button></div>')}}
  }catch(e){openSheet('<h3>⚠️ Failed</h3><p>'+esc(e.message)+'</p><div class="row"><button class="btn" onclick="closeSheet()">Close</button></div>')}
 }
 async function copyText(txt,msg){try{await navigator.clipboard.writeText(txt);toast(msg)}catch(e){var ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast(msg)}catch(_){prompt('Copy:',txt)}ta.remove()}}
 async function copyEp(u){copyText(location.origin+u,'📋 Endpoint copied (no token in link)')}
-async function viewWeb(u){
- if(!apiToken()){needToken();return}
- var w=window.open('about:blank','_blank');
- try{
-  var r=await fetch('/auth/cookie',{method:'POST',headers:{'Authorization':'Bearer '+apiToken()}});
-  if(!r.ok)throw new Error(r.status===401?'Token rejected — generate or set a new one':'Could not set session ('+r.status+')');
-  var target=location.origin+u;
-  if(w){w.opener=null;w.location.href=target}else location.href=target;
-  toast('🌐 Opening… token set securely, not in the URL');
- }catch(e){if(w)w.close();toast('⚠️ '+e.message)}
-}
 document.addEventListener('click',function(e){
  var b=e.target.closest('[data-b]');var c=e.target.closest('.card');
- if(b&&c){e.stopPropagation();var u=c.dataset.url;if(b.dataset.b==='test')testEndpoint(u);else if(b.dataset.b==='copy')copyEp(u);else if(b.dataset.b==='web')viewWeb(u);else testEndpoint(u,true);return}
+ if(b&&c){e.stopPropagation();var u=c.dataset.url;if(b.dataset.b==='test')testEndpoint(u);else if(b.dataset.b==='copy')copyEp(u);else testEndpoint(u,true);return}
  if(c)testEndpoint(c.dataset.url);
 });
 var dd=document.getElementById('dropdown');
