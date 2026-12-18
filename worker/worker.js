@@ -355,7 +355,7 @@ a.btn{display:inline-block;margin-top:18px;background:#facc15;color:#0f172a;font
 <div class="foot">⚡ Powered by <b>NIPUN OFC</b> · N TECH PRO<br>Built by Nipun Dhanujaya · devofc.top</div>
 </main></body></html>`,{status:401,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","WWW-Authenticate":"Bearer"}});
  }
- return unauthorized(req,u);
+ return json({error:"API token required. Send header Authorization: Bearer TOKEN or X-API-Key. Generate a token from the home page menu."},{status:401,"WWW-Authenticate":"Bearer"});
 }
 
 export default{
@@ -366,7 +366,7 @@ export default{
     try{
       if(u.pathname.startsWith("/auth/")||u.pathname==="/api/auth/cookie")return await handleAuth(req,env,u);
       if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/stats"&&u.pathname!=="/api/public-stats"&&!(await validApiToken(req,env)))
-        return json({error:"API token required. Send header Authorization: Bearer YOUR_TOKEN or X-API-Key. Generate a token from the home page menu."},{status:401,"WWW-Authenticate":"Bearer"});
+        return unauthorized(req,u);
       if(u.pathname==="/"){
         return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>LK API - NIPUN OFC</title><style>
 *{box-sizing:border-box}html,body{overflow-x:hidden;margin:0;padding:0}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#1d3a5f,transparent),#0f172a;color:#e2e8f0;min-height:100vh}
