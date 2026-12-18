@@ -283,6 +283,12 @@ a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 <div id="imgmsg" class="imgmsg">හොයන්න ඕනේ දේ type කරලා Search ඔබන්න 👆 හොඳම ගැලපෙන results මුලින්ම එනවා, පැත්තට scroll කරන්න 👉</div>
 <div id="imgrow" class="imgrow"></div>
 </div>
+
+<h2>🖼️ Image API Endpoints</h2>
+<a class="card" href="/api/img?q=Sri%20Lanka&limit=20"><div class="path">/api/img?q=Sri Lanka&limit=20</div><div class="desc">Image search — ඕනෑම දෙයක් search කරලා images ගන්න, හොඳම ගැලපෙන results මුලින්ම (limit 50 වෙනකම්, safe=strict|moderate|off)</div></a>
+<a class="card" href="/api/img?q=cat&limit=10"><div class="path">/api/img?q=cat&limit=10</div><div class="desc">උදාහරණයක් — ?q= එකට හොයන්න ඕනේ දේ දාන්න</div></a>
+<a class="card" href="/api/img/random?q=nature"><div class="path">/api/img/random?q=nature</div><div class="desc">Random image එකක් — ?q= එකෙන් topic එක දාන්න</div></a>
+<a class="card" href="/api/img/status"><div class="path">/api/img/status</div><div class="desc">Image API status එක</div></a>
 <p class="foot">Powered by Cloudflare Workers ⚡</p>
 </div><script>
 var q=document.getElementById('imgq'),btn=document.getElementById('imgbtn'),row=document.getElementById('imgrow'),msg=document.getElementById('imgmsg');
@@ -290,7 +296,7 @@ function esc(t){return String(t||'').replace(/[&<>"']/g,function(c){return {'&':
 function run(){
  var v=q.value.trim(); if(!v){msg.textContent='මුලින් හොයන්න ඕනේ දේ type කරන්න 🙄';return}
  btn.disabled=true; msg.textContent='⏳ හොයනවා... / Searching...'; row.innerHTML='';
- fetch('https://lk-img.devofc.workers.dev/api/img?q='+encodeURIComponent(v)+'&limit=20')
+ fetch('/api/img?q='+encodeURIComponent(v)+'&limit=20')
  .then(function(r){return r.json()})
  .then(function(d){
    btn.disabled=false;
@@ -309,6 +315,11 @@ btn.addEventListener('click',run);
 q.addEventListener('keydown',function(e){if(e.key==='Enter')run()});
 </script>
 </body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8"}});
+      }
+      if(u.pathname==="/api/img"||u.pathname==="/api/img/random"||u.pathname==="/api/img/status"){
+        const target="https://lk-img.devofc.workers.dev"+(u.pathname==="/api/img/status"?"/api/status":u.pathname)+u.search;
+        const r=await (env.IMG?env.IMG.fetch(target,{headers:{"User-Agent":UA}}):fetch(target,{headers:{"User-Agent":UA}}));
+        return new Response(r.body,{status:r.status,headers:{"Content-Type":r.headers.get("Content-Type")||"application/json","Access-Control-Allow-Origin":"*","Cache-Control":"public, max-age=300"}});
       }
       if(u.pathname==="/api/status")return json({indexed:INDEX.length,crawling:false,log:["cloudflare workers native"],runtime:"cloudflare-workers"});
       if(u.pathname==="/api/search"){
