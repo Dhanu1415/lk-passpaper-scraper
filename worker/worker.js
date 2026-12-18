@@ -234,7 +234,110 @@ function coverSvg(title,source){
   return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#7a172a"/></linearGradient></defs><rect width="800" height="800" fill="url(#g)"/><rect x="40" y="40" width="720" height="720" rx="24" fill="none" stroke="#facc15" stroke-width="6"/><text y="280" font-family="sans-serif" font-size="46" font-weight="bold" fill="#fff" text-anchor="middle">${tspans}</text><text x="400" y="660" font-family="sans-serif" font-size="32" fill="#facc15" text-anchor="middle">${esc(source)}</text><text x="400" y="710" font-family="sans-serif" font-size="32" fill="#e2e8f0" text-anchor="middle">LK PassPaper</text></svg>`;
 }
 
-const STAT_EPS=["/api/news","/api/search","/api/paper","/api/download","/api/cover","/api/image","/api/status","/api/sites","/api/img","/api/img/random","/api/img/status"];
+// --- Pinterest image search ---
+const pinKey=u=>{const m=String(u||'').match(/pinimg\.com\/(?:originals|\d+x(?:\d+)?)\/(.+)$/);return m?m[1].split('?')[0]:String(u||'');};
+const pinOrig=u=>String(u||'').replace(/i\.pinimg\.com\/(?:\d+x\d*|564x|736x|474x|236x)\//,'i.pinimg.com/originals/');
+async function pinFetch(url,timeout=8000){
+  const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);
+  try{const r=await fetch(url,{headers:{"User-Agent":UA,"Accept-Language":"en-US,en;q=0.9",Accept:"text/html,application/xhtml+xml"},signal:c.signal,redirect:"follow"});
+  return{r,txt:(await r.text()).slice(0,2500000)};}finally{clearTimeout(t);}
+}
+async function pinterestDirect(q,limit){
+  const out=[],seen=new Set();
+  try{
+    const {txt}=await pinFetch("https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q));
+    const clean=txt.replace(/\\u002F/g,"/").replace(/\\\//g,"/").replace(/&amp;/g,"&");
+    // Rich JSON: orig image objects with dimensions
+    const re=/"orig":\{"url":"(https:\/\/i\.pinimg\.com\/[^"]+)","width":(\d+),"height":(\d+)\}/g;let m;
+    while((m=re.exec(clean))&&out.length<limit){
+      const k=pinKey(m[1]);if(seen.has(k))continue;seen.add(k);
+      out.push({title:q+" — Pinterest Pin",image:pinOrig(m[1]),thumbnail:m[1].replace("/originals/","/736x/"),source:"pinterest",page:"https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q),width:+m[2]||null,height:+m[3]||null});
+    }
+    // Any pinimg image URLs in page
+    const re2=/https:\/\/i\.pinimg\.com\/(?:originals|736x|564x|474x|236x)\/[A-Za-z0-9\/._-]+\.(?:jpg|jpeg|png|webp)/g;
+    while((m=re2.exec(clean))&&out.length<limit){
+      const k=pinKey(m[0]);if(seen.has(k))continue;seen.add(k);
+      const w=(m[0].match(/pinimg\.com\/(\d+)x/)||[])[1];
+      out.push({title:q+" — Pinterest Pin",image:pinOrig(m[0]),thumbnail:m[0].includes("/originals/")?m[0].replace("/originals/","/736x/"):m[0],source:"pinterest",page:"https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q),width:w?+w:null,height:null});
+    }
+  }catch{}
+  return out;
+}
+async function pinterestBing(q,limit){
+  const out=[];
+  try{
+    const {txt}=await pinFetch("https://www.bing.com/images/search?q="+encodeURIComponent("site:pinterest.com "+q)+"&form=HDRSC2&first=1&adlt=moderate");
+    const re=/class="iusc"[^>]*m="([^"]+)"/g;let m;
+    while((m=re.exec(txt))&&out.length<limit){
+      try{const d=JSON.parse(m[1].replace(/&quot;/g,'"').replace(/&amp;/g,"&"));
+        if(!d.murl)continue;
+        if(!/pinterest\.|pinimg\.com/.test((d.purl||"")+" "+d.murl))continue;
+        out.push({title:unesc(d.t||q).replace(/\s*[-|]\s*Pinterest.*$/i,"").trim()||q,image:pinOrig(d.murl),thumbnail:d.turl||d.murl,source:"pinterest",page:d.purl||null,width:null,height:null});
+      }catch{}
+    }
+  }catch{}
+  return out;
+}
+
+async function pinterestResource(q,limit){
+  const out=[],seen=new Set();
+  try{
+    const data=JSON.stringify({options:{query:q,scope:"pins",bookmarks:[""],page_size:25,redux_normalize_feed:true},context:{}});
+    const url="https://www.pinterest.com/resource/BaseSearchResource/get/?source_url="+encodeURIComponent("/search/pins/?q="+q)+"&data="+encodeURIComponent(data);
+    const c=new AbortController();const t=setTimeout(()=>c.abort(),8000);
+    let txt="";try{const r=await fetch(url,{headers:{"User-Agent":UA,"Accept":"application/json","X-Requested-With":"XMLHttpRequest","X-Pinterest-PWS-Handler":"www/search/[scope].js","X-Pinterest-Source-Url":"/search/pins/?q="+encodeURIComponent(q)},signal:c.signal});txt=(await r.text()).slice(0,2500000);}finally{clearTimeout(t);}
+    try{const root=JSON.parse(txt);const stack=[root];let guard=0;
+      while(stack.length&&out.length<limit&&guard++<20000){const o=stack.pop();
+        if(!o||typeof o!=="object")continue;
+        const orig=o.images&&o.images.orig;
+        if(orig&&orig.url&&/pinimg\.com/.test(orig.url)){const k=pinKey(orig.url);
+          if(!seen.has(k)){seen.add(k);
+            out.push({title:unesc(o.grid_title||o.title||o.description||q+" — Pinterest Pin").replace(/\s+/g," ").trim().slice(0,120)||q,image:pinOrig(orig.url),thumbnail:orig.url.replace("/originals/","/736x/"),source:"pinterest",page:(o.id&&/^\d+$/.test(String(o.id)))?("https://www.pinterest.com/pin/"+o.id+"/"):("https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q)),width:orig.width||null,height:orig.height||null});}}
+        for(const v of Object.values(o))if(v&&typeof v==="object")stack.push(v);
+      }}catch{}
+    const clean=txt.replace(/\\u002F/g,"/").replace(/\\\//g,"/").replace(/&amp;/g,"&");
+    const re=/"orig":\{"url":"(https:\/\/i\.pinimg\.com\/[^"]+)","width":(\d+),"height":(\d+)\}/g;let m;
+    while((m=re.exec(clean))&&out.length<limit){const k=pinKey(m[1]);if(seen.has(k))continue;seen.add(k);
+      out.push({title:q+" — Pinterest Pin",image:pinOrig(m[1]),thumbnail:m[1].replace("/originals/","/736x/"),source:"pinterest",page:"https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q),width:+m[2]||null,height:+m[3]||null});}
+    const re2=/https:\/\/i\.pinimg\.com\/(?:originals|736x|564x|474x|236x)\/[A-Za-z0-9\/._-]+\.(?:jpg|jpeg|png|webp)/g;
+    while((m=re2.exec(clean))&&out.length<limit){const k=pinKey(m[0]);if(seen.has(k))continue;seen.add(k);
+      out.push({title:q+" — Pinterest Pin",image:pinOrig(m[0]),thumbnail:m[0].includes("/originals/")?m[0].replace("/originals/","/736x/"):m[0],source:"pinterest",page:"https://www.pinterest.com/search/pins/?q="+encodeURIComponent(q),width:null,height:null});}
+  }catch{}
+  return out;
+}
+async function pinterestViaImg(q,limit,env){
+  const out=[];
+  try{
+    const target="https://lk-img.devofc.workers.dev/api/img?q="+encodeURIComponent("pinterest "+q)+"&limit=50";
+    const r=await (env.IMG?env.IMG.fetch(target,{headers:{"User-Agent":UA}}):fetch(target,{headers:{"User-Agent":UA}}));
+    const d=await r.json();
+    for(const x of (d.results||[])){
+      if(!/pinimg\.com|pinterest\./.test((x.image||"")+" "+(x.page||"")))continue;
+      out.push({title:x.title||q,image:pinOrig(x.image),thumbnail:x.thumbnail||x.image,source:"pinterest",page:x.page||null,width:x.width||null,height:x.height||null});
+      if(out.length>=limit)break;
+    }
+  }catch{}
+  return out;
+}
+async function pinterestSearch(q,limit,env){
+  const cacheKey="pin:v4:"+q.toLowerCase();
+  if(env.CACHE){try{const c=await env.CACHE.get(cacheKey,"json");if(c&&c.length)return{results:c.slice(0,limit),cached:true};}catch{}}
+  const [direct,resource,bing,viaImg]=await Promise.all([pinterestDirect(q,50),pinterestResource(q,50),pinterestBing(q,50),pinterestViaImg(q,50,env)]);
+  const seen=new Set(),merged=[];
+  // Bing titles are richer: index by pin filename
+  const titles={};for(const b of [...bing,...viaImg])titles[pinKey(b.image)]=b;
+  for(const item of [...resource,...direct,...bing,...viaImg]){
+    const k=pinKey(item.image);if(seen.has(k))continue;seen.add(k);
+    const b=titles[k];
+    if(b&&b.title&&!/Pinterest Pin$/.test(b.title))item.title=b.title;
+    if(b&&b.page&&/pinterest\.com\/pin\//.test(b.page))item.page=b.page;
+    merged.push(item);if(merged.length>=50)break;
+  }
+  if(merged.length&&env.CACHE){try{await env.CACHE.put(cacheKey,JSON.stringify(merged),{expirationTtl:3600});}catch{}}
+  return{results:merged.slice(0,limit),cached:false,sources:{pinterest:direct.length,resource:resource.length,bing:bing.length,img:viaImg.length}};
+}
+
+const STAT_EPS=["/api/news","/api/search","/api/paper","/api/download","/api/cover","/api/image","/api/status","/api/sites","/api/img","/api/img/random","/api/img/status","/api/pinterest"];
 const statDay=(d=new Date())=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Colombo",year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
 async function bumpStats(env,path){
   if(!env.STATS||path==="/api/stats"||path==="/api/public-stats")return;
@@ -438,6 +541,7 @@ pre.json{background:#020617;border:1px solid #334155;border-radius:14px;padding:
 <div class="searchrow"><input id="imgq" type="search" placeholder="e.g. Sri Lanka, cat, Maligavila" enterkeyhint="search"><button class="btn primary" id="imgbtn" type="button">Search</button></div>
 <div id="imgmsg" class="imgmsg">Type what you want and tap Search 👆 Best matches first — scroll sideways 👉</div><div id="imgrow" class="imgrow"></div>
 <div id="imgsection"></div>
+<div id="pinsection"></div>
 <footer class="foot">⚡ Powered by <b>NIPUN OFC</b> · N TECH PRO<br>Built by Nipun Dhanujaya · <a href="https://devofc.top">devofc.top</a><br>© NIPUN OFC — LK API</footer>
 </div>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
@@ -453,6 +557,8 @@ function card(u,d){return '<div class="card" data-url="'+esc(u)+'"><div class="p
 function render(list){return list.map(function(s){return '<h2>'+s[0]+'</h2><div class="grid">'+s[1].map(function(e){return card(e[0],e[1])}).join('')+'</div>'}).join('')}
 document.getElementById('sections').innerHTML=render(EPS);
 document.getElementById('imgsection').innerHTML=render(IMGEPS);
+var PINEPS=[["📌 Pinterest API Endpoints",[["/api/pinterest?q=cat&limit=20","Pinterest image search — HD pins, best matches first (limit up to 50)"],["/api/pinterest?q=Sri%20Lanka&limit=10","Example — put your search term in ?q="]]]];
+document.getElementById('pinsection').innerHTML=render(PINEPS);
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2600)}
 function apiToken(){return localStorage.getItem('lk_api_token')||''}
 function session(){return sessionStorage.getItem('lk_admin_session')||''}
@@ -588,6 +694,13 @@ loadStats();setInterval(loadStats,30000);statsBtn.addEventListener('click',loadS
         const target="https://lk-img.devofc.workers.dev"+(u.pathname==="/api/img/status"?"/api/status":u.pathname)+u.search;
         const r=await (env.IMG?env.IMG.fetch(target,{headers:{"User-Agent":UA}}):fetch(target,{headers:{"User-Agent":UA}}));
         return new Response(r.body,{status:r.status,headers:{"Content-Type":r.headers.get("Content-Type")||"application/json","Access-Control-Allow-Origin":"*","Cache-Control":"public, max-age=300"}});
+      }
+      if(u.pathname==="/api/pinterest"){
+        const query=(q.get("q")||"").trim();
+        if(!query)return json({status:false,error:"q is required",hint:"/api/pinterest?q=cat&api_key=<redacted>"},{status:400});
+        const limit=Math.max(1,Math.min(parseInt(q.get("limit")||"20")||20,50));
+        const t0=Date.now();const {results,cached,sources}=await pinterestSearch(query,limit,env);
+        return json({status:!!results.length,query,count:results.length,source:"pinterest",sources:sources||null,cached:!!cached,took_ms:Date.now()-t0,results},{"Cache-Control":"public, max-age=300"});
       }
       if(u.pathname==="/api/stats"||u.pathname==="/api/public-stats")return json(await getStats(env),{"Cache-Control":"no-store"});
       if(u.pathname==="/api/status")return json({indexed:INDEX.length,crawling:false,log:["cloudflare workers native"],runtime:"cloudflare-workers"});
