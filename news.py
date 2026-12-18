@@ -130,6 +130,7 @@ def scrape_article(url, source):
 
     full = re.sub(r"Get the latest breaking news.*?news network\.", "", full, flags=re.S)
     full = re.sub(r"Most visited website in Sri Lanka\.?", "", full)
+    full = "\n\n".join(x for x in full.split("\n\n") if not re.search(r"(මුල් පිටුව|Add on Google|Share කරන්න|මෙම ශ්‍රව්‍යයට සවන්)", x))
     # keep only paragraphs related to this article (title/description anchor)
     def _words(t): return set(re.findall(r"[\u0D80-\u0DFF]{3,}|[A-Za-z]{4,}", t))
     anchor_words = _words(title + " " + desc)
