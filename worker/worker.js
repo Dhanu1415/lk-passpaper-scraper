@@ -262,11 +262,21 @@ const randHex=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const bearer=req=>{const a=req.headers.get('Authorization')||'';return a.startsWith('Bearer ')?a.slice(7).trim():'';};
 async function makeSession(env){const s=randHex(32);await env.TOKENS.put('sess:'+await sha256(s),'1',{expirationTtl:86400});return s;}
 async function isAdmin(req,env){const s=bearer(req);if(!s||!env.TOKENS)return false;return !!(await env.TOKENS.get('sess:'+await sha256(s)));}
+const cookieVal=(req,name)=>{const c=req.headers.get('Cookie')||'';for(const part of c.split(';')){const i=part.indexOf('=');if(i>0&&part.slice(0,i).trim()===name)return decodeURIComponent(part.slice(i+1).trim());}return '';};
+async function tokenHashIfValid(t,env){
+ if(!t)return '';
+ if(env.API_TOKEN&&await sha256(t)===await sha256(env.API_TOKEN))return 'env';
+ if(!env.TOKENS)return '';
+ const h=await sha256(t);return (await env.TOKENS.get('tok:'+h))?h:'';}
 async function validApiToken(req,env){
- const t=bearer(req)||req.headers.get('X-API-Key')||'';if(!t)return false;
- if(env.API_TOKEN&&await sha256(t)===await sha256(env.API_TOKEN))return true;
- if(!env.TOKENS)return false;
- return !!(await env.TOKENS.get('tok:'+await sha256(t)));}
+ const t=bearer(req)||req.headers.get('X-API-Key')||'';
+ if(t)return !!(await tokenHashIfValid(t,env));
+ const sess=cookieVal(req,'lk_api_session');
+ if(!sess||!env.TOKENS)return false;
+ const bound=await env.TOKENS.get('apisess:'+await sha256(sess));
+ if(!bound)return false;
+ if(bound==='env')return !!env.API_TOKEN;
+ return !!(await env.TOKENS.get('tok:'+bound));}
 async function loginRate(req,env){try{const ip=req.headers.get('CF-Connecting-IP')||'unknown';
  const k='rl:'+ip+':'+new Date().toISOString().slice(0,13);const v=parseInt(await env.TOKENS.get(k))||0;
  if(v>=15)return false;await env.TOKENS.put(k,String(v+1),{expirationTtl:3600});return true;}catch{return true;}}
@@ -274,6 +284,12 @@ async function handleAuth(req,env,u){
  const p=u.pathname;
  if(!env.TOKENS)return json({error:'TOKENS KV not bound'},{status:500});
  if(p==='/auth/status')return json({setupRequired:!env.ADMIN_PASSWORD&&!(await env.TOKENS.get('admin'))});
+ if((p==='/auth/cookie'||p==='/api/auth/cookie')&&req.method==='POST'){
+   const bound=await tokenHashIfValid(bearer(req)||req.headers.get('X-API-Key')||'',env);
+   if(!bound)return json({error:'Valid API token required'},{status:401});
+   const sess=randHex(32);
+   await env.TOKENS.put('apisess:'+await sha256(sess),bound,{expirationTtl:86400});
+   return json({ok:true,expiresIn:86400},{'Set-Cookie':'lk_api_session='+sess+'; Path=/api; Max-Age=86400; HttpOnly; Secure; SameSite=Lax'});}
  if(p==='/auth/setup'&&req.method==='POST'){
    if(await env.TOKENS.get('admin'))return json({error:'Admin password already set'},{status:409});
    const {password}=await req.json().catch(()=>({}));
@@ -320,9 +336,9 @@ export default{
   async fetch(req,env,ctx){
     const u=new URL(req.url),q=u.searchParams,origin=u.origin;
     if(req.method==="OPTIONS")return new Response(null,{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Authorization, X-API-Key, Content-Type","Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS"}});
-    if(u.pathname.startsWith("/api/"))ctx.waitUntil(bumpStats(env,u.pathname));
+    if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/auth/cookie")ctx.waitUntil(bumpStats(env,u.pathname));
     try{
-      if(u.pathname.startsWith("/auth/"))return await handleAuth(req,env,u);
+      if(u.pathname.startsWith("/auth/")||u.pathname==="/api/auth/cookie")return await handleAuth(req,env,u);
       if(u.pathname.startsWith("/api/")&&!(await validApiToken(req,env)))
         return json({error:"API token required. Send header Authorization: Bearer YOUR_TOKEN or X-API-Key. Generate a token from the home page menu."},{status:401,"WWW-Authenticate":"Bearer"});
       if(u.pathname==="/"){
@@ -422,7 +438,7 @@ var EPS=[
 ["🛠️ Other",[["/api/image?url=https%3A%2F%2Fwww.hirunews.lk%2Ffavicon.ico","Image proxy — pass an image link as ?url= to load it"],["/api/status","API status — indexed paper count and runtime"],["/api/sites","List of news and paper source sites"],["/api/stats","Request analytics — total, today, by endpoint, last 7 days"]]]];
 var IMGEPS=[["🖼️ Image API Endpoints",[["/api/img?q=Sri%20Lanka&limit=20","Image search — best matches first (limit up to 50, safe=strict|moderate|off)"],["/api/img?q=cat&limit=10","Example — put your search term in ?q="],["/api/img/random?q=nature","One random image — set the topic with ?q="],["/api/img/status","Image API status"]]]];
 function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function card(u,d){return '<div class="card" data-url="'+esc(u)+'"><div class="path">'+esc(decodeURIComponent(u))+'</div><div class="desc">'+esc(d)+'</div><div class="cardbtns"><button class="btn small primary" data-b="test" type="button">▶ Test</button><button class="btn small" data-b="copy" type="button">📋 Copy Endpoint</button><button class="btn small" data-b="open" type="button">↗ Open</button></div></div>'}
+function card(u,d){return '<div class="card" data-url="'+esc(u)+'"><div class="path">'+esc(decodeURIComponent(u))+'</div><div class="desc">'+esc(d)+'</div><div class="cardbtns"><button class="btn small primary" data-b="test" type="button">▶ Test</button><button class="btn small" data-b="copy" type="button">📋 Copy Endpoint</button><button class="btn small" data-b="web" type="button">🌐 View Web</button><button class="btn small" data-b="open" type="button">↗ Open</button></div></div>'}
 function render(list){return list.map(function(s){return '<h2>'+s[0]+'</h2><div class="grid">'+s[1].map(function(e){return card(e[0],e[1])}).join('')+'</div>'}).join('')}
 document.getElementById('sections').innerHTML=render(EPS);
 document.getElementById('imgsection').innerHTML=render(IMGEPS);
@@ -445,18 +461,32 @@ async function testEndpoint(u,openIt){
  try{
   var r=await apiFetch(u);var ms=Math.round(performance.now()-t0);var ct=r.headers.get('content-type')||'';
   if(r.status===401){openSheet('<h3>🔐 Token Rejected</h3><p>Your saved token is invalid or was deleted. Generate or set a new one.</p><div class="row"><button class="btn primary" onclick="closeSheet();startGenerate()">🔑 Generate Token</button><button class="btn" onclick="closeSheet()">Close</button></div>');return}
-  if(ct.indexOf('json')>-1){var d=await r.json();var txt=JSON.stringify(d,null,2);if(txt.length>30000)txt=txt.slice(0,30000)+'\\n… (truncated)';
-   openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · JSON</p><pre class="json">'+esc(txt)+'</pre><div class="row"><button class="btn" id="cpbtn">📋 Copy Endpoint</button><button class="btn primary" onclick="closeSheet()">Close</button></div>');
+  if(ct.indexOf('json')>-1){var d=await r.json();var full=JSON.stringify(d,null,2);var txt=full;if(txt.length>30000)txt=txt.slice(0,30000)+'\\n… (truncated in view, Copy JSON copies all)';
+   openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · JSON</p><pre class="json">'+esc(txt)+'</pre><div class="row"><button class="btn primary" id="cpjson">📋 Copy JSON</button><button class="btn" id="vwbtn">🌐 View Web</button><button class="btn" id="cpbtn">📋 Copy Endpoint</button><button class="btn" onclick="closeSheet()">Close</button></div>');
+   document.getElementById('cpjson').onclick=function(){copyText(full,'📋 JSON copied')};
+   document.getElementById('vwbtn').onclick=function(){viewWeb(u)};
    document.getElementById('cpbtn').onclick=function(){copyEp(u)};}
   else{var blob=await r.blob();var url=URL.createObjectURL(blob);
-   if(ct.indexOf('image')>-1&&!openIt)openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'</p><img class="viewimg" src="'+url+'"><div class="row"><a class="btn primary" href="'+url+'" target="_blank" rel="noopener">↗ Open Full</a><button class="btn" onclick="closeSheet()">Close</button></div>');
-   else{window.open(url,'_blank');openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'<br>Opened in a new tab (token sent securely, not in the link).</p><div class="row"><a class="btn primary" href="'+url+'" download>⬇ Download</a><button class="btn" onclick="closeSheet()">Close</button></div>');}}
+   if(ct.indexOf('image')>-1&&!openIt)openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'</p><img class="viewimg" src="'+url+'"><div class="row"><button class="btn primary" id="vwbtn">🌐 View Web</button><a class="btn" href="'+url+'" target="_blank" rel="noopener">↗ Open Full</a><button class="btn" onclick="closeSheet()">Close</button></div>');document.getElementById('vwbtn').onclick=function(){viewWeb(u)};
+   else{window.open(url,'_blank');openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'<br>Opened in a new tab (token sent securely, not in the link).</p><div class="row"><button class="btn primary" id="vwbtn">🌐 View Web</button><a class="btn" href="'+url+'" download>⬇ Download</a><button class="btn" onclick="closeSheet()">Close</button></div>');document.getElementById('vwbtn').onclick=function(){viewWeb(u)};}}
  }catch(e){openSheet('<h3>⚠️ Failed</h3><p>'+esc(e.message)+'</p><div class="row"><button class="btn" onclick="closeSheet()">Close</button></div>')}
 }
-async function copyEp(u){var full=location.origin+u;try{await navigator.clipboard.writeText(full);toast('📋 Endpoint copied (no token in link)')}catch(e){prompt('Copy endpoint:',full)}}
+async function copyText(txt,msg){try{await navigator.clipboard.writeText(txt);toast(msg)}catch(e){var ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast(msg)}catch(_){prompt('Copy:',txt)}ta.remove()}}
+async function copyEp(u){copyText(location.origin+u,'📋 Endpoint copied (no token in link)')}
+async function viewWeb(u){
+ if(!apiToken()){needToken();return}
+ var w=window.open('about:blank','_blank');
+ try{
+  var r=await fetch('/auth/cookie',{method:'POST',headers:{'Authorization':'Bearer '+apiToken()}});
+  if(!r.ok)throw new Error(r.status===401?'Token rejected — generate or set a new one':'Could not set session ('+r.status+')');
+  var target=location.origin+u;
+  if(w){w.opener=null;w.location.href=target}else location.href=target;
+  toast('🌐 Opening… token set securely, not in the URL');
+ }catch(e){if(w)w.close();toast('⚠️ '+e.message)}
+}
 document.addEventListener('click',function(e){
  var b=e.target.closest('[data-b]');var c=e.target.closest('.card');
- if(b&&c){e.stopPropagation();var u=c.dataset.url;if(b.dataset.b==='test')testEndpoint(u);else if(b.dataset.b==='copy')copyEp(u);else testEndpoint(u,true);return}
+ if(b&&c){e.stopPropagation();var u=c.dataset.url;if(b.dataset.b==='test')testEndpoint(u);else if(b.dataset.b==='copy')copyEp(u);else if(b.dataset.b==='web')viewWeb(u);else testEndpoint(u,true);return}
  if(c)testEndpoint(c.dataset.url);
 });
 var dd=document.getElementById('dropdown');
