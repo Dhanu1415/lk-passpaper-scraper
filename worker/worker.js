@@ -270,27 +270,37 @@ a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes shine{from{background-position:0% 50%}to{background-position:200% 50%}}
 @keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
-.analysis{background:linear-gradient(145deg,#1e293b,#16233d);border:1px solid #334155;border-radius:18px;padding:18px;margin:-6px 0 26px;animation:fadeUp .7s ease both;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-.analysis h3{margin:0 0 4px;color:#facc15;font-size:18px}
-.analysis .live{color:#94a3b8;font-size:12px;margin-bottom:14px}
-.live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;margin-right:6px;animation:pulseDot 1.6s infinite}
-.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
-.statbox{background:#0f172a;border:1px solid #334155;border-radius:14px;padding:14px;text-align:center;animation:fadeUp .7s ease both}
-.statbox:nth-child(2){animation-delay:.12s}
-.statnum{font-size:36px;font-weight:900;line-height:1.1;background:linear-gradient(90deg,#facc15,#f97316,#facc15);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 3s linear infinite}
-.statlabel{color:#cbd5e1;font-size:13px;margin-top:4px}
-.charttitle{color:#e2e8f0;font-weight:700;font-size:14px;margin:16px 0 10px}
-.ep-row{display:grid;grid-template-columns:118px 1fr 34px;gap:8px;align-items:center;margin:7px 0;font-size:12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.analysis{background:linear-gradient(145deg,#1e293b,#16233d);border:1px solid #334155;border-radius:16px;padding:12px 14px;margin:-8px 0 20px;animation:fadeUp .6s ease both;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.analysis-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.analysis h3{margin:0;color:#facc15;font-size:15px;flex:1;min-width:160px}
+.refreshbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid #475569;background:#0f172a;color:#facc15;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:800;cursor:pointer;transition:transform .15s,border-color .15s}
+.refreshbtn:active{transform:scale(.95)}.refreshbtn:hover{border-color:#facc15}
+.refreshbtn .ric{display:inline-block;font-size:14px;line-height:1}
+.refreshbtn.spinning .ric{animation:spin .7s linear infinite}
+.refreshbtn:disabled{opacity:.7;cursor:wait}
+.analysis .live{color:#94a3b8;font-size:11px;margin:4px 0 10px}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#4ade80;margin-right:5px;animation:pulseDot 1.6s infinite}
+.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.statbox{background:#0f172a;border:1px solid #334155;border-radius:12px;padding:8px 6px;text-align:center;animation:fadeUp .6s ease both}
+.statbox:nth-child(2){animation-delay:.1s}
+.statnum{font-size:24px;font-weight:900;line-height:1.1;background:linear-gradient(90deg,#facc15,#f97316,#facc15);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 3s linear infinite}
+.statlabel{color:#cbd5e1;font-size:11px;margin-top:2px;line-height:1.35}
+.charts{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}
+.charttitle{color:#e2e8f0;font-weight:700;font-size:12px;margin:0 0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep-row{display:grid;grid-template-columns:minmax(64px,92px) 1fr 24px;gap:6px;align-items:center;margin:4px 0;font-size:10.5px}
 .ep-name{color:#93c5fd;font-family:ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ep-track{background:#0f172a;border-radius:99px;height:12px;overflow:hidden}
-.ep-fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#facc15);transition:width 1.1s cubic-bezier(.22,1,.36,1)}
+.ep-track{background:#0f172a;border-radius:99px;height:8px;overflow:hidden}
+.ep-fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#facc15);transition:width .9s cubic-bezier(.22,1,.36,1)}
 .ep-count{color:#facc15;font-weight:800;text-align:right}
-.week{display:flex;align-items:flex-end;gap:8px;height:110px;padding-top:8px}
-.day{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
-.day-bar{width:100%;max-width:44px;min-height:4px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#facc15,#f97316);height:4px;transition:height 1.1s cubic-bezier(.22,1,.36,1)}
-.day-count{color:#facc15;font-weight:800;font-size:12px}
-.day-label{color:#94a3b8;font-size:11px}
-.analysis a{color:#93c5fd;text-decoration:none;font-size:12px}
+.week{display:flex;align-items:flex-end;gap:4px;height:118px;padding-top:4px}
+.day{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end;min-width:0}
+.day-bar{width:100%;max-width:26px;min-height:3px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#facc15,#f97316);height:3px;transition:height .9s cubic-bezier(.22,1,.36,1)}
+.day-count{color:#facc15;font-weight:800;font-size:10px}
+.day-label{color:#94a3b8;font-size:9.5px;text-align:center;line-height:1.25}
+.analysis a{color:#93c5fd;text-decoration:none;font-size:11px}
+@media(max-width:560px){.charts{grid-template-columns:1.25fr 1fr;gap:10px}.ep-row{grid-template-columns:minmax(52px,72px) 1fr 20px;font-size:9.5px}.week{height:104px;gap:3px}.statnum{font-size:21px}}
+@media(max-width:380px){.charts{grid-template-columns:1fr}.week{height:82px}}
 .foot{color:#64748b;font-size:13px;margin-top:28px;text-align:center}
 .imgsec{margin-top:36px}.searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0;padding:14px 16px;border-radius:14px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:16px;outline:none}.searchrow input:focus{border-color:#facc15}.searchrow button{padding:14px 20px;border:0;border-radius:14px;background:#facc15;color:#0f172a;font-size:16px;font-weight:800;cursor:pointer}
 .imgrow{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:14px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
@@ -304,16 +314,16 @@ a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 </style></head><body><div class="wrap">
 <h1>🇱🇰 LK API</h1><p class="sub">News + PassPaper API — Cloudflare Workers<br>Endpoint එක ඔබන්න / Tap an endpoint to open it</p>
 <section class="analysis" aria-label="API analysis">
-<h3>📊 API Analysis — විශ්ලේෂණය</h3>
+<div class="analysis-head"><h3>📊 API Analysis — විශ්ලේෂණය</h3><button class="refreshbtn" id="stats-refresh" type="button" aria-label="Refresh stats"><span class="ric">↻</span>Refresh</button></div>
 <div class="live"><span class="live-dot"></span><span id="stats-updated">Live · තත්පර 30කට වරක් update වෙනවා</span> · <a href="/api/stats">/api/stats</a></div>
 <div class="statgrid">
-<div class="statbox"><div class="statnum" id="stat-total">0</div><div class="statlabel">මුළු Requests<br>Total Requests</div></div>
-<div class="statbox"><div class="statnum" id="stat-today">0</div><div class="statlabel">අද Requests<br>Today</div></div>
+<div class="statbox"><div class="statnum" id="stat-total">0</div><div class="statlabel">මුළු Requests · Total</div></div>
+<div class="statbox"><div class="statnum" id="stat-today">0</div><div class="statlabel">අද Requests · Today</div></div>
 </div>
-<div class="charttitle">🔥 Endpoint අනුව / By Endpoint</div>
-<div id="ep-chart"><div class="live">Loading…</div></div>
-<div class="charttitle">📅 අන්තිම දවස් 7 / Last 7 Days</div>
-<div class="week" id="week-chart"></div>
+<div class="charts">
+<div><div class="charttitle">🔥 Endpoint අනුව / By Endpoint</div><div id="ep-chart"><div class="live">Loading…</div></div></div>
+<div><div class="charttitle">📅 දවස් 7 / Last 7 Days</div><div class="week" id="week-chart"></div></div>
+</div>
 </section>
 
 <h2>📰 News පුවත්</h2>
@@ -368,8 +378,10 @@ function run(){
  .catch(function(){btn.disabled=false;msg.textContent='⚠️ Error එකක් ආවා, ආයෙ try කරන්න.'});
 }
 function countUp(el,to){var from=parseInt(el.dataset.v||'0',10)||0,start=null;el.dataset.v=to;function step(t){if(!start)start=t;var p=Math.min(1,(t-start)/1100);p=1-Math.pow(1-p,3);el.textContent=Math.round(from+(to-from)*p).toLocaleString();if(p<1)requestAnimationFrame(step)}requestAnimationFrame(step)}
-function loadStats(){
- fetch('/api/stats').then(function(r){return r.json()}).then(function(d){
+var statsBtn=document.getElementById('stats-refresh');
+function loadStats(manual){
+ if(statsBtn){statsBtn.disabled=true;statsBtn.classList.add('spinning')}
+ return fetch('/api/stats').then(function(r){return r.json()}).then(function(d){
   countUp(document.getElementById('stat-total'),d.total||0);
   countUp(document.getElementById('stat-today'),d.today||0);
   var eps=Object.keys(d.by_endpoint||{}).map(function(k){return{endpoint:k,count:d.by_endpoint[k]}}).sort(function(a,b){return b.count-a.count});
@@ -381,16 +393,17 @@ function loadStats(){
   var names=['ඉරි','සඳු','අඟ','බදා','බ්‍රහ','සිකු','සෙන'];
   document.getElementById('week-chart').innerHTML=days.map(function(x){
     var dt=new Date(x.date+'T00:00:00');
-    return '<div class="day"><div class="day-count">'+x.count+'</div><div class="day-bar" data-h="'+Math.max(4,Math.round(x.count/dmax*72))+'"></div><div class="day-label">'+names[dt.getDay()]+'<br>'+x.date.slice(8)+'</div></div>';
+    return '<div class="day"><div class="day-count">'+x.count+'</div><div class="day-bar" data-h="'+Math.max(4,Math.round(x.count/dmax*58))+'"></div><div class="day-label">'+names[dt.getDay()]+'<br>'+x.date.slice(8)+'</div></div>';
   }).join('');
   requestAnimationFrame(function(){requestAnimationFrame(function(){
     document.querySelectorAll('.ep-fill').forEach(function(el){el.style.width=el.dataset.w+'%'});
     document.querySelectorAll('.day-bar').forEach(function(el){el.style.height=el.dataset.h+'px'});
   })});
   document.getElementById('stats-updated').textContent='Live · Updated '+new Date().toLocaleTimeString()+' · තත්පර 30කට වරක්';
- }).catch(function(){});
+ }).catch(function(){}).then(function(){if(statsBtn){statsBtn.disabled=false;statsBtn.classList.remove('spinning')}});
 }
-loadStats();setInterval(loadStats,30000);
+loadStats();setInterval(function(){loadStats()},30000);
+if(statsBtn)statsBtn.addEventListener('click',function(){loadStats(true)});
 btn.addEventListener('click',run);
 q.addEventListener('keydown',function(e){if(e.key==='Enter')run()});
 </script>
