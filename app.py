@@ -156,7 +156,7 @@ class H(BaseHTTPRequestHandler):
         elif u.path == "/api/image":
             url = q.get("url", [""])[0]
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": pp.UA})
+                req = urllib.request.Request(urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%"), headers={"User-Agent": pp.UA})
                 with urllib.request.urlopen(req, timeout=20) as r: raw = r.read(8_000_000)
                 from PIL import Image
                 import io
@@ -188,7 +188,7 @@ class H(BaseHTTPRequestHandler):
             if url in PDF_CACHE:
                 data = PDF_CACHE[url]
             else:
-                req = urllib.request.Request(url, headers={"User-Agent": pp.UA})
+                req = urllib.request.Request(urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%"), headers={"User-Agent": pp.UA})
                 with urllib.request.urlopen(req, timeout=60) as r:
                     data = r.read()
                 if sum(len(v) for v in PDF_CACHE.values()) < 80_000_000:
