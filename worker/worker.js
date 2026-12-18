@@ -332,6 +332,32 @@ async function handleAuth(req,env,u){
 }
 
 const json=(obj,extra={})=>{const{status=200,...h}=extra;return new Response(JSON.stringify(obj),{status,headers:{"Content-Type":"application/json","Access-Control-Allow-Origin":"*",...h}});};
+function unauthorized(req,u){
+ const accept=req.headers.get('Accept')||'';
+ if(accept.includes('text/html')){
+  const path=u.pathname.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>401 · LK API - NIPUN OFC</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:radial-gradient(900px 480px at 80% -10%,#1d3a5f,transparent),#0f172a;color:#e2e8f0}
+.box{width:100%;max-width:560px;background:linear-gradient(145deg,#1e293b,#16233d);border:1px solid #334155;border-radius:22px;padding:clamp(24px,5vw,40px);text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);animation:up .5s ease both}
+@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.lock{font-size:52px}.code{color:#facc15;font-size:clamp(42px,9vw,64px);font-weight:900;line-height:1;margin:8px 0}
+h1{margin:6px 0;font-size:clamp(21px,4.5vw,28px)}p{color:#cbd5e1;line-height:1.65;font-size:15px}
+.path{display:inline-block;background:#0f172a;border:1px solid #334155;color:#93c5fd;border-radius:10px;padding:8px 12px;font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere}
+code{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:2px 7px;color:#facc15;font-size:13px}
+a.btn{display:inline-block;margin-top:18px;background:#facc15;color:#0f172a;font-weight:900;text-decoration:none;border-radius:13px;padding:13px 22px}
+.foot{margin-top:24px;color:#94a3b8;font-size:13px;line-height:1.6}.foot b{color:#facc15}
+</style></head><body><main class="box"><div class="lock">🔐</div><div class="code">401</div>
+<h1>API Token Required 😼</h1>
+<p>Hold on — this endpoint is protected by <b>NIPUN OFC</b>. A valid API token is required to access it. No token, no entry. ⚡</p>
+<p><span class="path">${path}</span></p>
+<p>Send your token with header <code>Authorization: Bearer YOUR_TOKEN</code> or <code>X-API-Key: YOUR_TOKEN</code>.<br>Need a token? Generate one from the ☰ Menu on the home page (admin password required).</p>
+<a class="btn" href="/">🏠 Back to LK API Home</a>
+<div class="foot">⚡ Powered by <b>NIPUN OFC</b> · N TECH PRO<br>Built by Nipun Dhanujaya · devofc.top</div>
+</main></body></html>`,{status:401,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","WWW-Authenticate":"Bearer"}});
+ }
+ return unauthorized(req,u);
+}
+
 export default{
   async fetch(req,env,ctx){
     const u=new URL(req.url),q=u.searchParams,origin=u.origin;
@@ -438,7 +464,7 @@ var EPS=[
 ["🛠️ Other",[["/api/image?url=https%3A%2F%2Fwww.google.com%2Ffavicon.ico","Image proxy — pass an image link as ?url= to load it"],["/api/status","API status — indexed paper count and runtime"],["/api/sites","List of news and paper source sites"],["/api/stats","Request analytics — total, today, by endpoint, last 7 days"]]]];
 var IMGEPS=[["🖼️ Image API Endpoints",[["/api/img?q=Sri%20Lanka&limit=20","Image search — best matches first (limit up to 50, safe=strict|moderate|off)"],["/api/img?q=cat&limit=10","Example — put your search term in ?q="],["/api/img/random?q=nature","One random image — set the topic with ?q="],["/api/img/status","Image API status"]]]];
 function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function card(u,d){return '<div class="card" data-url="'+esc(u)+'"><div class="path">'+esc(decodeURIComponent(u))+'</div><div class="desc">'+esc(d)+'</div><div class="cardbtns"><button class="btn small primary" data-b="test" type="button">▶ Test</button><button class="btn small" data-b="copy" type="button">📋 Copy Endpoint</button><button class="btn small" data-b="open" type="button">↗ Open</button></div></div>'}
+function card(u,d){return '<div class="card" data-url="'+esc(u)+'"><div class="path">'+esc(decodeURIComponent(u))+'</div><div class="desc">'+esc(d)+'</div><div class="cardbtns"><button class="btn small primary" data-b="test" type="button">▶ Test</button><button class="btn small" data-b="copy" type="button">🔗 Copy URL</button><button class="btn small" data-b="open" type="button">↗ Open</button></div></div>'}
 function render(list){return list.map(function(s){return '<h2>'+s[0]+'</h2><div class="grid">'+s[1].map(function(e){return card(e[0],e[1])}).join('')+'</div>'}).join('')}
 document.getElementById('sections').innerHTML=render(EPS);
 document.getElementById('imgsection').innerHTML=render(IMGEPS);
@@ -462,18 +488,29 @@ async function testEndpoint(u,openIt){
   var r=await apiFetch(u);var ms=Math.round(performance.now()-t0);var ct=r.headers.get('content-type')||'';
   if(r.status===401){openSheet('<h3>🔐 Token Rejected</h3><p>Your saved token is invalid or was deleted. Generate or set a new one.</p><div class="row"><button class="btn primary" onclick="closeSheet();startGenerate()">🔑 Generate Token</button><button class="btn" onclick="closeSheet()">Close</button></div>');return}
   if(ct.indexOf('json')>-1){var d=await r.json();var full=JSON.stringify(d,null,2);var txt=full;if(txt.length>30000)txt=txt.slice(0,30000)+'\\n… (truncated in view)';
-   openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · JSON</p><pre class="json">'+esc(txt)+'</pre><div class="row"><button class="btn primary" id="cpbtn">📋 Copy Endpoint</button><button class="btn" onclick="closeSheet()">Close</button></div>');
-   document.getElementById('cpbtn').onclick=function(){copyEp(u)};}
+   openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · JSON</p><pre class="json">'+esc(txt)+'</pre><div class="row"><button class="btn primary" id="cpjson">📋 Copy JSON</button><button class="btn" id="cpurl">🔗 Copy URL</button><button class="btn" id="openweb">↗ Open</button><button class="btn" onclick="closeSheet()">Close</button></div>');
+   document.getElementById('cpjson').onclick=function(){copyText(full,'📋 JSON copied')};
+   document.getElementById('cpurl').onclick=function(){copyEp(u)};
+   document.getElementById('openweb').onclick=function(){openEndpoint(u)};}
   else{var blob=await r.blob();var url=URL.createObjectURL(blob);
-   if(ct.indexOf('image')>-1&&!openIt){openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'</p><img class="viewimg" src="'+url+'"><div class="row"><a class="btn primary" href="'+url+'" target="_blank" rel="noopener">↗ Open Full</a><button class="btn" onclick="closeSheet()">Close</button></div>')}
-   else{window.open(url,'_blank');openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'<br>Opened in a new tab (token sent securely, not in the link).</p><div class="row"><a class="btn primary" href="'+url+'" download>⬇ Download</a><button class="btn" onclick="closeSheet()">Close</button></div>')}}
+   if(ct.indexOf('image')>-1&&!openIt){openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'</p><img class="viewimg" src="'+url+'"><div class="row"><button class="btn primary" id="cpurl">🔗 Copy URL</button><button class="btn" id="openweb">↗ Open</button><button class="btn" onclick="closeSheet()">Close</button></div>');document.getElementById('cpurl').onclick=function(){copyEp(u)};document.getElementById('openweb').onclick=function(){openEndpoint(u)}}
+   else{window.open(url,'_blank');openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'<br>Opened in a new tab (token sent securely, not in the link).</p><div class="row"><button class="btn primary" id="cpurl">🔗 Copy URL</button><button class="btn" id="openweb">↗ Open</button><a class="btn" href="'+url+'" download>⬇ Download</a><button class="btn" onclick="closeSheet()">Close</button></div>');document.getElementById('cpurl').onclick=function(){copyEp(u)};document.getElementById('openweb').onclick=function(){openEndpoint(u)}}}
  }catch(e){openSheet('<h3>⚠️ Failed</h3><p>'+esc(e.message)+'</p><div class="row"><button class="btn" onclick="closeSheet()">Close</button></div>')}
 }
 async function copyText(txt,msg){try{await navigator.clipboard.writeText(txt);toast(msg)}catch(e){var ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast(msg)}catch(_){prompt('Copy:',txt)}ta.remove()}}
-async function copyEp(u){copyText(location.origin+u,'📋 Endpoint copied (no token in link)')}
+async function copyEp(u){copyText(location.origin+u,'🔗 URL copied (no token in link)')}
+async function openEndpoint(u){
+ if(!apiToken()){needToken();return}
+ var tab=window.open('about:blank','_blank');
+ try{
+  var r=await fetch('/auth/cookie',{method:'POST',headers:{'Authorization':'Bearer '+apiToken()}});
+  if(!r.ok){if(tab)tab.close();toast('🔐 Token rejected — generate or set a new one');return}
+  if(tab){tab.location.href=location.origin+u}else{window.location.href=location.origin+u}
+ }catch(e){if(tab)tab.close();toast('⚠️ Could not open — try again')}
+}
 document.addEventListener('click',function(e){
  var b=e.target.closest('[data-b]');var c=e.target.closest('.card');
- if(b&&c){e.stopPropagation();var u=c.dataset.url;if(b.dataset.b==='test')testEndpoint(u);else if(b.dataset.b==='copy')copyEp(u);else testEndpoint(u,true);return}
+ if(b&&c){e.stopPropagation();var u=c.dataset.url;if(b.dataset.b==='test')testEndpoint(u);else if(b.dataset.b==='copy')copyEp(u);else openEndpoint(u);return}
  if(c)testEndpoint(c.dataset.url);
 });
 var dd=document.getElementById('dropdown');
