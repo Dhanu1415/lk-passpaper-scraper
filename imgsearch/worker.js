@@ -24,6 +24,23 @@ async function openverse(q,limit){
   const d=await r.json();
   return (d.results||[]).map(x=>({title:x.title||q,image:x.url,thumbnail:x.thumbnail||x.url,source:'openverse',page:x.foreign_landing_url||null,width:x.width||null,height:x.height||null}));
 }
+
+async function yandex(q,limit){
+  const r=await fetch(`https://yandex.com/images/search?text=${encodeURIComponent(q)}`,{headers:{'user-agent':UA,'accept-language':'en-US'}});
+  const h=(await r.text()).replace(/&quot;/g,'"').replace(/\\u002F/g,'/');
+  const out=[];const re=/"img_href":"([^"]+)"/g;let m;
+  while((m=re.exec(h))&&out.length<limit){const u=m[1];if(u.startsWith('http'))out.push({title:decodeURIComponent(u.split('/').pop()||q).replace(/[-_]+/g,' '),image:u,thumbnail:u,source:'yandex',page:null,width:null,height:null});}
+  return out;
+}
+async function brave(q,limit){
+  const r=await fetch(`https://search.brave.com/images?q=${encodeURIComponent(q)}`,{headers:{'user-agent':UA,'accept-language':'en-US'}});
+  const h=await r.text();const out=[];const re=/https:\/\/imgs\.search\.brave\.com\/[^"'\s]+\/([A-Za-z0-9+/=_-]{20,})/g;let m;
+  while((m=re.exec(h))&&out.length<limit){
+    try{let b=m[1].replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';const orig=atob(b);
+      if(orig.startsWith('http'))out.push({title:decodeURIComponent(orig.split('/').pop()||q).replace(/[-_]+/g,' '),image:orig,thumbnail:m[0],source:'brave',page:null,width:null,height:null});}catch(e){}
+  }
+  return out;
+}
 const STOP=new Set(['the','and','for','with','image','images','photo','photos','picture','pictures','wallpaper','wallpapers']);
 function norm(t){return String(t||'').toLowerCase().replace(/[^a-z0-9\u0D80-\u0DFF]+/g,' ').trim();}
 function scoreResult(x,q,words){
@@ -39,12 +56,12 @@ function scoreResult(x,q,words){
   return sc;
 }
 async function search(env,q,limit){
-  const key='img:v2:'+q.toLowerCase()+':'+limit;
+  const key='img:v3:'+q.toLowerCase()+':'+limit;
   if(env.CACHE){const c=await env.CACHE.get(key,'json');if(c)return{...c,cached:true};}
   const fetchN=Math.min(limit*3,60);
-  const settled=await Promise.allSettled([bing('"'+q+'"',fetchN),bing(q,fetchN),ddg(q,fetchN),openverse(q,Math.min(fetchN,20))]);
+  const settled=await Promise.allSettled([bing('"'+q+'"',fetchN),bing(q,fetchN),yandex(q,fetchN),brave(q,fetchN),ddg(q,fetchN),openverse(q,Math.min(fetchN,20))]);
   const lists=settled.map(s=>s.status==='fulfilled'?s.value:[]);
-  const sources={bing:lists[0].length+lists[1].length,duckduckgo:lists[2].length,openverse:lists[3].length};
+  const sources={bing:lists[0].length+lists[1].length,yandex:lists[2].length,brave:lists[3].length,duckduckgo:lists[4].length,openverse:lists[5].length};
   const words=norm(q).split(' ').filter(w=>w.length>=3&&!STOP.has(w));
   const seen=new Set(),scored=[];
   lists.forEach((l,li)=>l.forEach((x,i)=>{
@@ -74,7 +91,7 @@ export default{async fetch(req,env,ctx){
   const u=new URL(req.url);
   try{
     if(u.pathname==='/')return new Response(HOME,{headers:{'content-type':'text/html;charset=utf-8'}});
-    if(u.pathname==='/api/status')return json({status:true,service:'lk-img',runtime:'cloudflare-workers',sources:['bing','duckduckgo','openverse']});
+    if(u.pathname==='/api/status')return json({status:true,service:'lk-img',runtime:'cloudflare-workers',sources:['bing','yandex','brave','duckduckgo','openverse']});
     if(u.pathname==='/api/img'||u.pathname==='/api/img/random'){
       const q=u.searchParams.get('q')||'Sri Lanka';
       const limit=Math.min(parseInt(u.searchParams.get('limit')||'20')||20,50);
