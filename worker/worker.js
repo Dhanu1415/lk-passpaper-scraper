@@ -267,7 +267,30 @@ a.card{display:block;background:#1e293b;border:1px solid #334155;border-radius:1
 a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 .path{color:#93c5fd;font-family:ui-monospace,monospace;font-size:15px;font-weight:700;word-break:break-all}
 .desc{color:#cbd5e1;font-size:14px;margin-top:4px;line-height:1.5}
-.statsbar{display:flex;flex-wrap:wrap;gap:6px 14px;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:8px 12px;margin:0 0 18px;font-size:13px;color:#94a3b8}.statsbar b{color:#facc15}.statsbar a{color:#93c5fd;text-decoration:none}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes shine{from{background-position:0% 50%}to{background-position:200% 50%}}
+@keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
+.analysis{background:linear-gradient(145deg,#1e293b,#16233d);border:1px solid #334155;border-radius:18px;padding:18px;margin:-6px 0 26px;animation:fadeUp .7s ease both;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.analysis h3{margin:0 0 4px;color:#facc15;font-size:18px}
+.analysis .live{color:#94a3b8;font-size:12px;margin-bottom:14px}
+.live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;margin-right:6px;animation:pulseDot 1.6s infinite}
+.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.statbox{background:#0f172a;border:1px solid #334155;border-radius:14px;padding:14px;text-align:center;animation:fadeUp .7s ease both}
+.statbox:nth-child(2){animation-delay:.12s}
+.statnum{font-size:36px;font-weight:900;line-height:1.1;background:linear-gradient(90deg,#facc15,#f97316,#facc15);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 3s linear infinite}
+.statlabel{color:#cbd5e1;font-size:13px;margin-top:4px}
+.charttitle{color:#e2e8f0;font-weight:700;font-size:14px;margin:16px 0 10px}
+.ep-row{display:grid;grid-template-columns:118px 1fr 34px;gap:8px;align-items:center;margin:7px 0;font-size:12px}
+.ep-name{color:#93c5fd;font-family:ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep-track{background:#0f172a;border-radius:99px;height:12px;overflow:hidden}
+.ep-fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#facc15);transition:width 1.1s cubic-bezier(.22,1,.36,1)}
+.ep-count{color:#facc15;font-weight:800;text-align:right}
+.week{display:flex;align-items:flex-end;gap:8px;height:110px;padding-top:8px}
+.day{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.day-bar{width:100%;max-width:44px;min-height:4px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#facc15,#f97316);height:4px;transition:height 1.1s cubic-bezier(.22,1,.36,1)}
+.day-count{color:#facc15;font-weight:800;font-size:12px}
+.day-label{color:#94a3b8;font-size:11px}
+.analysis a{color:#93c5fd;text-decoration:none;font-size:12px}
 .foot{color:#64748b;font-size:13px;margin-top:28px;text-align:center}
 .imgsec{margin-top:36px}.searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0;padding:14px 16px;border-radius:14px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:16px;outline:none}.searchrow input:focus{border-color:#facc15}.searchrow button{padding:14px 20px;border:0;border-radius:14px;background:#facc15;color:#0f172a;font-size:16px;font-weight:800;cursor:pointer}
 .imgrow{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:14px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
@@ -279,8 +302,19 @@ a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 .imgcard .rank{color:#facc15;font-weight:800}
 .imgmsg{color:#94a3b8;padding:16px 4px;font-size:15px}
 </style></head><body><div class="wrap">
-<div class="statsbar" id="statsbar">📊 Requests: <b>…</b></div>
 <h1>🇱🇰 LK API</h1><p class="sub">News + PassPaper API — Cloudflare Workers<br>Endpoint එක ඔබන්න / Tap an endpoint to open it</p>
+<section class="analysis" aria-label="API analysis">
+<h3>📊 API Analysis — විශ්ලේෂණය</h3>
+<div class="live"><span class="live-dot"></span><span id="stats-updated">Live · තත්පර 30කට වරක් update වෙනවා</span> · <a href="/api/stats">/api/stats</a></div>
+<div class="statgrid">
+<div class="statbox"><div class="statnum" id="stat-total">0</div><div class="statlabel">මුළු Requests<br>Total Requests</div></div>
+<div class="statbox"><div class="statnum" id="stat-today">0</div><div class="statlabel">අද Requests<br>Today</div></div>
+</div>
+<div class="charttitle">🔥 Endpoint අනුව / By Endpoint</div>
+<div id="ep-chart"><div class="live">Loading…</div></div>
+<div class="charttitle">📅 අන්තිම දවස් 7 / Last 7 Days</div>
+<div class="week" id="week-chart"></div>
+</section>
 
 <h2>📰 News පුවත්</h2>
 <a class="card" href="/api/news"><div class="path">/api/news</div><div class="desc">අලුත්ම සිංහල පුවත් 20 — title, description, body, image, source, date</div></a>
@@ -333,11 +367,30 @@ function run(){
  })
  .catch(function(){btn.disabled=false;msg.textContent='⚠️ Error එකක් ආවා, ආයෙ try කරන්න.'});
 }
-fetch('/api/stats').then(function(r){return r.json()}).then(function(d){
-  var top=(d.top_endpoints||[]).slice(0,3).map(function(x){return x.endpoint+' <b>'+x.count+'</b>'}).join(' · ');
-  var wk=(d.last_7_days||[]).map(function(x){return x.count}).join(' / ');
-  document.getElementById('statsbar').innerHTML='📊 Total <b>'+d.total+'</b> · Today <b>'+d.today+'</b>'+(top?' · Top: '+top:'')+' · Last 7d: '+wk+' · <a href="/api/stats">/api/stats</a>';
-}).catch(function(){});
+function countUp(el,to){var from=parseInt(el.dataset.v||'0',10)||0,start=null;el.dataset.v=to;function step(t){if(!start)start=t;var p=Math.min(1,(t-start)/1100);p=1-Math.pow(1-p,3);el.textContent=Math.round(from+(to-from)*p).toLocaleString();if(p<1)requestAnimationFrame(step)}requestAnimationFrame(step)}
+function loadStats(){
+ fetch('/api/stats').then(function(r){return r.json()}).then(function(d){
+  countUp(document.getElementById('stat-total'),d.total||0);
+  countUp(document.getElementById('stat-today'),d.today||0);
+  var eps=Object.keys(d.by_endpoint||{}).map(function(k){return{endpoint:k,count:d.by_endpoint[k]}}).sort(function(a,b){return b.count-a.count});
+  var max=Math.max.apply(null,eps.map(function(x){return x.count}).concat([1]));
+  document.getElementById('ep-chart').innerHTML=eps.map(function(x){
+    return '<div class="ep-row"><div class="ep-name">'+esc(x.endpoint)+'</div><div class="ep-track"><div class="ep-fill" data-w="'+Math.round(x.count/max*100)+'"></div></div><div class="ep-count">'+x.count+'</div></div>';
+  }).join('')||'<div class="live">තවම requests නෑ / No requests yet</div>';
+  var days=d.last_7_days||[],dmax=Math.max.apply(null,days.map(function(x){return x.count}).concat([1]));
+  var names=['ඉරි','සඳු','අඟ','බදා','බ්‍රහ','සිකු','සෙන'];
+  document.getElementById('week-chart').innerHTML=days.map(function(x){
+    var dt=new Date(x.date+'T00:00:00');
+    return '<div class="day"><div class="day-count">'+x.count+'</div><div class="day-bar" data-h="'+Math.max(4,Math.round(x.count/dmax*72))+'"></div><div class="day-label">'+names[dt.getDay()]+'<br>'+x.date.slice(8)+'</div></div>';
+  }).join('');
+  requestAnimationFrame(function(){requestAnimationFrame(function(){
+    document.querySelectorAll('.ep-fill').forEach(function(el){el.style.width=el.dataset.w+'%'});
+    document.querySelectorAll('.day-bar').forEach(function(el){el.style.height=el.dataset.h+'px'});
+  })});
+  document.getElementById('stats-updated').textContent='Live · Updated '+new Date().toLocaleTimeString()+' · තත්පර 30කට වරක්';
+ }).catch(function(){});
+}
+loadStats();setInterval(loadStats,30000);
 btn.addEventListener('click',run);
 q.addEventListener('keydown',function(e){if(e.key==='Enter')run()});
 </script>
