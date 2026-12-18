@@ -199,6 +199,33 @@ def _refresh():
     finally:
         _refresh_lock.release()
 
+
+LK_DOMAINS = ["hirunews.lk","adaderana.lk","newsfirst.lk","lankadeepa.lk","ada.lk","divaina.lk",
+              "aruna.lk","srilankamirror.com","lankacnews.com","gossiplanka.com","mawbima.lk","dinamina.lk"]
+def search_news(query, limit=20):
+    q = query.lower().replace("resalt", "results")
+    url = "https://news.google.com/rss/search?q=" + urllib.parse.quote(q + " Sri Lanka") + "&hl=en&gl=LK&ceid=LK:en"
+    try:
+        _, body = fetch(url, timeout=12, max_bytes=2_000_000)
+    except Exception:
+        return []
+    out = []
+    for it in re.findall(r"<item>(.*?)</item>", body, re.S)[:limit]:
+        title = html.unescape(re.search(r"<title>([^<]+)</title>", it).group(1))
+        source = html.unescape(re.search(r'<source[^>]*>([^<]+)</source>', it).group(1)) if "<source" in it else "LK News"
+        title = re.sub(r"\s*-\s*" + re.escape(source) + r"$", "", title)
+        pub = re.search(r"<pubDate>([^<]+)</pubDate>", it)
+        date = ""
+        if pub:
+            try:
+                from email.utils import parsedate_to_datetime
+                date = parsedate_to_datetime(pub.group(1)).date().isoformat()
+            except Exception: pass
+        cover = "https://lk-passpaper-54fd036610a7.herokuapp.com/api/cover?title=" + urllib.parse.quote(title) + "&source=" + urllib.parse.quote(source)
+        out.append({"title": title, "description": title, "body": title, "image": cover,
+                    "cover": cover, "source": source, "time": date, "date": date})
+    return out
+
 def get_news(limit=50, query="", force=False, lang="si"):
     stale = time.time() - _cache["at"] > TTL
     if force or not _cache["data"]:
@@ -216,7 +243,11 @@ def get_news(limit=50, query="", force=False, lang="si"):
         words = query.lower().split()
         by_source = [d for d in data if query in d["source"].lower()]
         hits = by_source or [d for d in data if all(w in (d["title"] + " " + d["description"] + " " + d["source"]).lower() for w in words)]
-        data = hits or data  # no match -> latest news, never empty
+        if not by_source:
+            found = search_news(query, limit)
+            data = found or hits or data
+        else:
+            data = hits
     return data[:limit]
 
 if __name__ == "__main__":
