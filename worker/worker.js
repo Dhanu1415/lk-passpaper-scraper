@@ -321,7 +321,52 @@ async function pinterestSearch(q,limit,env){
   return{results:merged.slice(0,limit),cached:false,sources:{pinterest:pool.length,matched:merged.length}};
 }
 
-const STAT_EPS=["/api/news","/api/search","/api/paper","/api/download","/api/cover","/api/image","/api/status","/api/sites","/api/img","/api/img/random","/api/img/status","/api/pinterest"];
+
+// --- Wallpaper search (Pinterest.com only, strict relevance, largest first) ---
+function wpQuality(w,h){
+  const long=Math.max(w||0,h||0);
+  if(long>=7680)return"8K";
+  if(long>=3840)return"4K";
+  if(long>=2560)return"2K";
+  if(long>=1920)return"Full HD";
+  if(long>=1280)return"HD";
+  return"SD";
+}
+async function wallpaperSearch(q,limit,env){
+  const cacheKey="wp:v1:"+q.toLowerCase();
+  if(env.CACHE){try{const c=await env.CACHE.get(cacheKey,"json");if(c&&c.length)return{results:c.slice(0,limit),cached:true,sources:{pinterest:c.length}};}catch{}}
+  const clean=q.replace(/\b(8k|4k|wallpapers?|backgrounds?)\b/gi," ").replace(/\s+/g," ").trim()||q;
+  const queries=[...new Set([clean+" wallpaper",clean+" 8k wallpaper",clean+" 4k wallpaper",'"'+clean+'" wallpaper',clean].filter(Boolean))];
+  const pages=await Promise.all(queries.map(x=>pinterestPage(x,"")));
+  let pool=pages.flatMap(p=>p.items);
+  const bm=pages[0]&&pages[0].bookmark;
+  if(bm){const p2=await pinterestPage(clean+" wallpaper",bm);pool=pool.concat(p2.items.map((x,i)=>({...x,_pos:50+i})));}
+  const seen=new Set(),scored=[];
+  for(const item of pool){
+    const k=pinKey(item.image);if(seen.has(k))continue;seen.add(k);
+    // Strict relevance against the user's words (without wallpaper/8k filler)
+    let score=pinScore(clean,item);
+    if(score<0)continue;
+    const hay=pinNorm(item._all);
+    if(hay.includes("wallpaper"))score+=35;
+    if(/\b8k\b/.test(hay))score+=25; else if(/\b4k\b/.test(hay))score+=15;
+    const w=item.width||0,h=item.height||0,px=w*h;
+    // Prefer largest originals: resolution is a strong ranking signal
+    if(px)score+=Math.min(60,Math.log10(px)*10-50);
+    if(w&&h&&h>w)score+=4; // phone-wallpaper friendly, small nudge only
+    const{_title,_all,_pos,...pub}=item;
+    const quality=wpQuality(w,h);
+    scored.push({...pub,score:Math.round(score),quality,is_8k:Math.max(w,h)>=7680,
+      megapixels:px?Math.round(px/1e5)/10:null,
+      upscale_note:Math.max(w,h)>=7680?"Original is true 8K ("+w+"x"+h+")":"Original is "+(w&&h?w+"x"+h:quality)+" — upscale to 7680px on the long side for 8K"});
+  }
+  scored.sort((a,b)=>b.score-a.score);
+  const merged=scored.slice(0,50);
+  if(merged.length&&env.CACHE){try{await env.CACHE.put(cacheKey,JSON.stringify(merged),{expirationTtl:3600});}catch{}}
+  return{results:merged.slice(0,limit),cached:false,sources:{pinterest:pool.length,matched:merged.length}};
+}
+
+const STAT_EPS=["/api/news","/api/search","/api/paper","/api/download","/api/cover","/api/image","/api/status","/api/sites","/api/img","/api/img/random","/api/img/status","/api/pinterest","/api/wallpaper"];
 const statDay=(d=new Date())=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Colombo",year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
 async function bumpStats(env,path){
   if(!env.STATS||path==="/api/stats"||path==="/api/public-stats")return;
@@ -526,6 +571,7 @@ pre.json{background:#020617;border:1px solid #334155;border-radius:14px;padding:
 <div id="imgmsg" class="imgmsg">Type what you want and tap Search 👆 Best matches first — scroll sideways 👉</div><div id="imgrow" class="imgrow"></div>
 <div id="imgsection"></div>
 <div id="pinsection"></div>
+<div id="wpsection"></div>
 <footer class="foot">⚡ Powered by <b>NIPUN OFC</b> · N TECH PRO<br>Built by Nipun Dhanujaya · <a href="https://devofc.top">devofc.top</a><br>© NIPUN OFC — LK API</footer>
 </div>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
@@ -543,6 +589,8 @@ document.getElementById('sections').innerHTML=render(EPS);
 document.getElementById('imgsection').innerHTML=render(IMGEPS);
 var PINEPS=[["📌 Pinterest API Endpoints",[["/api/pinterest?q=cat&limit=20","Pinterest image search — HD pins, best matches first (limit up to 50)"],["/api/pinterest?q=Sri%20Lanka&limit=10","Example — put your search term in ?q="]]]];
 document.getElementById('pinsection').innerHTML=render(PINEPS);
+var WPEPS=[["🖼️ Wallpaper 8K API Endpoints",[["/api/wallpaper?q=nature&limit=20","Wallpaper search — Pinterest HD/4K/8K wallpapers, largest originals first (limit up to 50)"],["/api/wallpaper?q=anime&limit=10","Example — put your wallpaper topic in ?q="]]]];
+document.getElementById('wpsection').innerHTML=render(WPEPS);
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2600)}
 function apiToken(){return localStorage.getItem('lk_api_token')||''}
 function session(){return sessionStorage.getItem('lk_admin_session')||''}
@@ -685,6 +733,13 @@ loadStats();setInterval(loadStats,30000);statsBtn.addEventListener('click',loadS
         const limit=Math.max(1,Math.min(parseInt(q.get("limit")||"20")||20,50));
         const t0=Date.now();const {results,cached,sources}=await pinterestSearch(query,limit,env);
         return json({status:!!results.length,query,count:results.length,source:"pinterest",sources:sources||null,cached:!!cached,took_ms:Date.now()-t0,results},{"Cache-Control":"public, max-age=300"});
+      }
+      if(u.pathname==="/api/wallpaper"){
+        const query=(q.get("q")||"").trim();
+        if(!query)return json({status:false,error:"q is required",hint:"/api/wallpaper?q=nature&api_key=YOUR_API_KEY"},{status:400});
+        const limit=Math.max(1,Math.min(parseInt(q.get("limit")||"20")||20,50));
+        const t0=Date.now();const {results,cached,sources}=await wallpaperSearch(query,limit,env);
+        return json({status:!!results.length,query,count:results.length,source:"pinterest",sources:sources||null,cached:!!cached,took_ms:Date.now()-t0,note:"quality/is_8k reflect the original size; upscale_note explains reaching 8K",results},{"Cache-Control":"public, max-age=300"});
       }
       if(u.pathname==="/api/stats"||u.pathname==="/api/public-stats")return json(await getStats(env),{"Cache-Control":"no-store"});
       if(u.pathname==="/api/status")return json({indexed:INDEX.length,crawling:false,log:["cloudflare workers native"],runtime:"cloudflare-workers"});
