@@ -183,13 +183,13 @@ async function searchPool(env,q,safe){
   return out;
 }
 const HOME=`<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LK Image Search API</title><style>body{font-family:system-ui;background:#0f172a;color:#e2e8f0;margin:0;padding:24px}h1{color:#facc15}a{color:#93c5fd}input{padding:12px;width:70%;border-radius:10px;border:0;font-size:16px}button{padding:12px 20px;border-radius:10px;border:0;background:#facc15;font-weight:bold;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:20px}.grid img{width:100%;height:140px;object-fit:cover;border-radius:10px}.card{background:#1e293b;padding:14px;border-radius:12px;margin:10px 0;display:block;text-decoration:none;color:#e2e8f0}</style></head><body>
-<h1>🖼️ LK Image Search API</h1><p>ඕනෑම දෙයක් search කරලා images ගන්න — Bing + Yandex + තවත් sources ⚡</p>
+<h1>🖼️ LK Image Search API</h1><p>ඕනෑම දෙයක් search කරලා images ගන්න — ultra fast ⚡</p>
 <input id=q placeholder="Search images... e.g. Sri Lanka" value="Sri Lanka"><button onclick="go()">Search</button>
 <div id=grid class=grid></div>
 <h2>Endpoints (ඔබන්න)</h2>
-<a class=card href="/api/img?q=Sri%20Lanka&limit=20">🖼️ /api/img?q=Sri Lanka&limit=20 — Image search JSON (limit 1-50)</a>
-<a class=card href="/api/img?q=cat&limit=50">🐱 /api/img?q=cat&limit=50 — උපරිම 50ක්</a>
-<a class=card href="/api/img?q=Maligavila&limit=10&safe=strict">🛕 /api/img?q=Maligavila&safe=strict — safe filter (strict/moderate/off)</a>
+<a class=card href="/api/img?q=Sri%20Lanka&limit=20">🖼️ /api/img?q=Sri Lanka&limit=20 — Image search JSON</a>
+<a class=card href="/api/img?q=cat&limit=10">🐱 /api/img?q=cat&limit=10</a>
+<a class=card href="/api/img?q=Maligavila&limit=10">🛕 /api/img?q=Maligavila</a>
 <a class=card href="/api/img/random?q=nature">🎲 /api/img/random?q=nature — Random image එකක්</a>
 <a class=card href="/api/status">🛠️ /api/status</a>
 <script>async function go(){const q=document.getElementById('q').value;grid.innerHTML='Loading...';const d=await(await fetch('/api/img?q='+encodeURIComponent(q)+'&limit=24')).json();grid.innerHTML=d.results.length?d.results.map(x=>'<a href="'+x.image+'" target="_blank"><img loading="lazy" src="'+x.thumbnail+'"></a>').join(''):'<p>'+(d.message||'No results')+'</p>';}go();</script></body></html>`;
