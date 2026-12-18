@@ -1,0 +1,71 @@
+const UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
+const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','access-control-allow-origin':'*','cache-control':'public,max-age=300'}});
+async function bing(q,limit){
+  const r=await fetch(`https://www.bing.com/images/search?q=${encodeURIComponent(q)}&form=HDRSC2&first=1`,{headers:{'user-agent':UA,'accept-language':'en-US'}});
+  const h=await r.text(); const out=[];
+  const re=/class="iusc"[^>]*m="([^"]+)"/g; let m;
+  while((m=re.exec(h))&&out.length<limit){
+    try{const d=JSON.parse(m[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
+      if(d.murl)out.push({title:d.t||q,image:d.murl,thumbnail:d.turl||d.murl,source:'bing',page:d.purl||null,width:null,height:null});}catch(e){}
+  }
+  if(!out.length){const re2=/murl&quot;:&quot;(https?:[^&"]+)/g;while((m=re2.exec(h))&&out.length<limit){const u=m[1];out.push({title:q,image:u,thumbnail:u,source:'bing',page:null,width:null,height:null});}}
+  return out;
+}
+async function ddg(q,limit){
+  const r=await fetch(`https://duckduckgo.com/?q=${encodeURIComponent(q)}&iax=images&ia=images`,{headers:{'user-agent':UA}});
+  const h=await r.text(); const vm=h.match(/vqd="([^"]+)"/)||h.match(/vqd=([\d-]+)/);
+  if(!vm)return[];
+  const r2=await fetch(`https://duckduckgo.com/i.js?l=us-en&o=json&q=${encodeURIComponent(q)}&vqd=${vm[1]}&f=,,,&p=1`,{headers:{'user-agent':UA,'referer':'https://duckduckgo.com/'}});
+  const d=await r2.json();
+  return (d.results||[]).slice(0,limit).map(x=>({title:x.title||q,image:x.image,thumbnail:x.thumbnail||x.image,source:'duckduckgo',page:x.url||null,width:x.width||null,height:x.height||null}));
+}
+async function openverse(q,limit){
+  const r=await fetch(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${Math.min(limit,20)}`);
+  const d=await r.json();
+  return (d.results||[]).map(x=>({title:x.title||q,image:x.url,thumbnail:x.thumbnail||x.url,source:'openverse',page:x.foreign_landing_url||null,width:x.width||null,height:x.height||null}));
+}
+async function search(env,q,limit){
+  const key='img:'+q.toLowerCase()+':'+limit;
+  if(env.CACHE){const c=await env.CACHE.get(key,'json');if(c)return{...c,cached:true};}
+  const settled=await Promise.allSettled([bing(q,limit),ddg(q,limit),openverse(q,Math.min(limit,10))]);
+  const seen=new Set(),results=[];const sources={};
+  // interleave bing/ddg first for quality
+  const lists=settled.map(s=>s.status==='fulfilled'?s.value:[]);
+  ['bing','duckduckgo','openverse'].forEach((n,i)=>sources[n]=lists[i].length);
+  let i=0;while(results.length<limit&&(i<lists[0].length||i<lists[1].length||i<lists[2].length)){
+    for(const l of lists){const x=l[i];if(x&&x.image&&!seen.has(x.image)){seen.add(x.image);results.push(x);if(results.length>=limit)break;}}
+    i++;
+  }
+  const out={status:true,query:q,count:results.length,sources,results};
+  if(env.CACHE&&results.length)await env.CACHE.put(key,JSON.stringify(out),{expirationTtl:3600});
+  return out;
+}
+const HOME=`<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LK Image Search API</title><style>body{font-family:system-ui;background:#0f172a;color:#e2e8f0;margin:0;padding:24px}h1{color:#facc15}a{color:#93c5fd}input{padding:12px;width:70%;border-radius:10px;border:0;font-size:16px}button{padding:12px 20px;border-radius:10px;border:0;background:#facc15;font-weight:bold;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:20px}.grid img{width:100%;height:140px;object-fit:cover;border-radius:10px}.card{background:#1e293b;padding:14px;border-radius:12px;margin:10px 0;display:block;text-decoration:none;color:#e2e8f0}</style></head><body>
+<h1>🖼️ LK Image Search API</h1><p>ඕනෑම දෙයක් search කරලා images ගන්න — ultra fast ⚡</p>
+<input id=q placeholder="Search images... e.g. Sri Lanka" value="Sri Lanka"><button onclick="go()">Search</button>
+<div id=grid class=grid></div>
+<h2>Endpoints (ඔබන්න)</h2>
+<a class=card href="/api/img?q=Sri%20Lanka&limit=20">🖼️ /api/img?q=Sri Lanka&limit=20 — Image search JSON</a>
+<a class=card href="/api/img?q=cat&limit=10">🐱 /api/img?q=cat&limit=10</a>
+<a class=card href="/api/img?q=Maligavila&limit=10">🛕 /api/img?q=Maligavila</a>
+<a class=card href="/api/img/random?q=nature">🎲 /api/img/random?q=nature — Random image එකක්</a>
+<a class=card href="/api/status">🛠️ /api/status</a>
+<script>async function go(){const q=document.getElementById('q').value;grid.innerHTML='Loading...';const d=await(await fetch('/api/img?q='+encodeURIComponent(q)+'&limit=24')).json();grid.innerHTML=d.results.map(x=>'<a href="'+x.image+'" target="_blank"><img loading="lazy" src="'+x.thumbnail+'"></a>').join('');}go();</script></body></html>`;
+export default{async fetch(req,env,ctx){
+  const u=new URL(req.url);
+  try{
+    if(u.pathname==='/')return new Response(HOME,{headers:{'content-type':'text/html;charset=utf-8'}});
+    if(u.pathname==='/api/status')return json({status:true,service:'lk-img',runtime:'cloudflare-workers',sources:['bing','duckduckgo','openverse']});
+    if(u.pathname==='/api/img'||u.pathname==='/api/img/random'){
+      const q=u.searchParams.get('q')||'Sri Lanka';
+      const limit=Math.min(parseInt(u.searchParams.get('limit')||'20')||20,50);
+      const out=await search(env,q,limit);
+      if(u.pathname.endsWith('random')){
+        const x=out.results[Math.floor(Math.random()*out.results.length)];
+        return json({status:true,query:q,result:x||null});
+      }
+      return json(out);
+    }
+    return json({status:false,error:'not found'},404);
+  }catch(e){return json({status:false,error:String(e)},500);}
+}};
