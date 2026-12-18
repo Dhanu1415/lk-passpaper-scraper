@@ -1,0 +1,311 @@
+// LK API Worker — News + PassPaper, fully native on Cloudflare Workers
+import INDEX from './index.json';
+const UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
+const SITES_SI=[["Newsfirst Sinhala","https://sinhala.newsfirst.lk/"],["Ada Derana Sinhala","https://sinhala.adaderana.lk/"],["Hiru News","https://www.hirunews.lk/"],["Lankadeepa","https://www.lankadeepa.lk/"],["Ada","https://www.ada.lk/"],["Sri Lanka Mirror Sinhala","https://sinhala.srilankamirror.com/"],["LankaCNews","https://lankacnews.com/"],["Gossip Lanka","https://www.gossiplanka.com/"]];
+const SITES_EN=[["Newsfirst","https://www.newsfirst.lk/"],["Ada Derana","https://www.adaderana.lk/"],["The Island","https://island.lk/"],["Newswire","https://www.newswire.lk/"],["Sri Lanka Mirror","https://srilankamirror.com/"],["Daily Mirror","https://www.dailymirror.lk/"]];
+const SITES=[...SITES_SI,...SITES_EN];
+const SOURCE_NAMES={"newsfirst.lk":"Newsfirst","sinhala.newsfirst.lk":"Newsfirst Sinhala","english.newsfirst.lk":"Newsfirst","adaderana.lk":"Ada Derana","sinhala.adaderana.lk":"Ada Derana Sinhala","hirunews.lk":"Hiru News","srilankamirror.com":"Sri Lanka Mirror","sinhala.srilankamirror.com":"Sri Lanka Mirror Sinhala","lankadeepa.lk":"Lankadeepa","ada.lk":"Ada","divaina.lk":"Divaina","aruna.lk":"Aruna","lankacnews.com":"LankaCNews","gossiplanka.com":"Gossip Lanka","newswire.lk":"Newswire","mawbima.lk":"Mawbima","dinamina.lk":"Dinamina"};
+const SI=/[\u0D80-\u0DFF]/;
+function unesc(s){return (s||"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/&nbsp;/g," ").replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(+n));}
+async function fetchText(url,timeout=10000){
+  const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);
+  try{const r=await fetch(url,{headers:{"User-Agent":UA,"Accept-Language":"si,en;q=0.8"},signal:c.signal,redirect:"follow"});
+  const txt=(await r.text()).slice(0,1500000);return{r,txt};}finally{clearTimeout(t);}
+}
+function meta(body){
+  const m={};
+  for(const tag of body.match(/<meta[^>]+>/gi)||[]){
+    const k=(tag.match(/(?:property|name)=["']([^"']+)["']/i)||[])[1];
+    const v=(tag.match(/content=["']([^"']*)["']/i)||[])[1];
+    if(k&&v&&!m[k.toLowerCase()])m[k.toLowerCase()]=unesc(v).trim();
+  }
+  const t=body.match(/<title[^>]*>([^<]+)<\/title>/i); if(t)m.title=unesc(t[1]).trim();
+  const h=body.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i); if(h)m.h1=unesc(h[1].replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim();
+  return m;
+}
+function trimBody(text,limit=3500){if(text.length<=limit)return text;const cut=text.slice(0,limit);const p=cut.lastIndexOf("\n\n");return p>limit*0.5?cut.slice(0,p).trimEnd():cut.slice(0,cut.lastIndexOf(" ")).trimEnd()+"…";}
+async function scrapeArticle(url,source){
+  let body;try{body=(await fetchText(url)).txt;}catch{return null;}
+  const m=meta(body);
+  let title=(m["og:title"]||m["twitter:title"]||m.h1||m.title||"").replace(/\s+/g," ").trim();
+  let desc=(m["og:description"]||m.description||m["twitter:description"]||"").replace(/\s+/g," ").trim().slice(0,600);
+  let img=m["og:image"]||m["twitter:image"]||"";
+  if(img)try{img=new URL(img,url).href;}catch{}
+  if(title.length<15||/breaking news|online news|home page|24 hours online/i.test(title))return null;
+  const cleanBody=body.replace(/<(script|style|noscript)[^>]*>[\s\S]*?<\/\1>/gi," ");
+  const paras=[...cleanBody.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map(x=>unesc(x[1].replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim());
+  const clean=[];
+  for(const t of paras){
+    const si=(t.match(/[\u0D80-\u0DFF]/g)||[]).length, en=(t.match(/[A-Za-z]/g)||[]).length;
+    if(t.length>60&&!clean.includes(t)&&(t.match(/·/g)||[]).length<3&&(si>t.length*0.25||en>t.length*0.6)
+      &&!t.includes("external website")&&(t.match(/News \//g)||[]).length<2
+      &&!t.includes("ජනප්‍රිය පුවත්")&&!t.slice(0,20).includes("නවතම")
+      &&!/(Contact Us|About Us|Archive|Copyright|Follow .* on:|Tel \+94|@derana|Macroentertainment|All rights reserved|Home උණුසුම්|position:|snow-container|function\s*\(|document\.|-->|Search -->|Obituaries)/.test(t)
+      &&!t.includes("{")&&(t.match(/;/g)||[]).length<4&&!t.includes("All rights")&&!t.includes("©"))clean.push(t);
+  }
+  const kept=[];
+  for(const para of clean){
+    if(para.slice(-30).includes("|")||/(අදාළ පුවත්|Related|තවත් පුවත්|වැඩිදුර කියවන්න)/.test(para))break;
+    if(kept.length&&para.length<90&&!/[.!?යීේ]$/.test(para.trimEnd()))break;
+    if(kept.length&&para.length<140&&!para.includes("."))break;
+    kept.push(para);
+  }
+  let full=trimBody(kept.join("\n\n"));
+  if(full.length<120){
+    const blocks=cleanBody.replace(/<[^>]+>/g,"\n").split("\n").map(b=>unesc(b).replace(/\s+/g," ").trim())
+      .filter(b=>b.length>80&&SI.test(b)&&!/(Contact|Copyright|All rights|Search|Home Local|Obituaries|Number One News Portal)/.test(b));
+    if(blocks.length){const k2=[];for(const b of [...new Set(blocks)]){if(b.slice(-30).includes("|"))break;if(k2.length&&b.length<140&&!b.includes("."))break;k2.push(b);}full=trimBody(k2.join("\n\n"));}
+  }
+  full=full.replace(/Search This Blog[\s\S]*?across the island\./,"").replace(/Get the latest breaking news[\s\S]*?news network\./,"").replace(/Most visited website in Sri Lanka\.?/,"");
+  full=full.split("\n\n").filter(x=>!/(මුල් පිටුව|Add on Google|Share කරන්න|මෙම ශ්‍රව්‍යයට සවන්)/.test(x)).join("\n\n");
+  const words=t=>new Set(t.match(/[\u0D80-\u0DFF]{3,}|[A-Za-z]{4,}/g)||[]);
+  const anchor=words(title+" "+desc);
+  if(anchor.size&&full){
+    const ps=full.split("\n\n");
+    const scored=ps.map(x=>[[...words(x)].filter(w=>anchor.has(w)).length,x]);
+    let start=scored.findIndex(([sc])=>sc>=2); if(start<0)start=0;
+    const k3=[];
+    for(const[sc,x]of scored.slice(start)){
+      if(k3.length&&sc===0&&x.length<160)break;
+      if(/"[^"]{10,}"\s*-\s*ඇමති/.test(x)&&sc<2)break;
+      k3.push(x);
+    }
+    if(k3.length)full=[...new Set(k3)].join("\n\n").slice(0,3500);
+  }
+  let when=m["article:published_time"]||m.datepublished||"";
+  if(!when){const dm=body.match(/(20\d{2})[-/](\d{1,2})[-/](\d{1,2})/);
+    if(dm&&+dm[2]>=1&&+dm[2]<=12&&+dm[3]>=1&&+dm[3]<=31)when=`${dm[1]}-${dm[2].padStart(2,"0")}-${dm[3].padStart(2,"0")}`;}
+  desc=desc.replace(/\s*-?\s*Get the latest breaking news[\s\S]*?news network\./,"");
+  const today=new Date().toISOString().slice(0,10);
+  const validDate=when.length>=10&&+when.slice(5,7)>=1&&+when.slice(5,7)<=12&&+when.slice(8,10)>=1&&+when.slice(8,10)<=31;
+  return{title,description:desc,body:full||desc,image:img,cover:img,source,time:when,date:validDate?when.slice(0,10):today};
+}
+function articleLinks(base,body){
+  const host=new URL(base).host,out=[],seen=new Set();
+  const hrefs=[...body.matchAll(/<a[^>]+href=["']([^"']+)["']/gi)].map(x=>x[1])
+    .concat([...body.matchAll(/\/(?:news)\/\d{4,}/g)].map(x=>x[0]));
+  for(const href of hrefs){
+    let u;try{u=new URL(unesc(href),base);}catch{continue;}
+    if(u.host!==host)continue;
+    const path=u.pathname;
+    if(/\/(category|tag|author|page|about|contact|privacy|cartoons|ruusara)\//.test(path))continue;
+    if((path.length>25&&((path.match(/-/g)||[]).length>=2||/\/\d{4,}/.test(path)))||/^\/news\/\d+$/.test(path)){
+      u.hash="";const s=u.href;
+      if(!seen.has(s)){seen.add(s);out.push(s);}
+    }
+  }
+  return out;
+}
+async function scrapeHiru(per=5){
+  try{
+    const idx=(await fetchText("https://www.hirunews.lk/sitemap.xml",12000)).txt;
+    const chunks=[...idx.matchAll(/sinhala-(\d+)\.xml/g)].map(x=>+x[1]);
+    if(!chunks.length)return[];
+    const body=(await fetchText(`https://www.hirunews.lk/sitemaps/sinhala-${Math.max(...chunks)}.xml`,12000)).txt;
+    const urls=[...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(x=>x[1]).filter(u=>/\/\d{5,}\//.test(u)).slice(-per*2).reverse();
+    const items=await Promise.all(urls.map(u=>scrapeArticle(u,"Hiru News").catch(()=>null)));
+    return items.filter(i=>i&&i.image&&SI.test(i.title)).slice(0,per)
+      .map(i=>({...i,description:i.description.replace(". Most visited website in Sri Lanka.","")}));
+  }catch{return[];}
+}
+async function scrapeSite(name,base,per=4){
+  if(base.includes("hirunews"))return scrapeHiru(per);
+  let final,body;try{const r=await fetchText(base,7000);final=r.r.url||base;body=r.txt;}catch{return[];}
+  const links=articleLinks(final,body).slice(0,per+1);
+  const items=await Promise.all(links.map(u=>scrapeArticle(u,name).catch(()=>null)));
+  return items.filter(i=>i&&i.image).slice(0,per);
+}
+async function refreshNews(lang="si"){
+  const seen=new Set(),items=[];
+  const results=await Promise.all((lang==="en"?SITES_EN:SITES_SI).map(([n,u])=>scrapeSite(n,u).catch(()=>[])));
+  for(const list of results)for(const it of list){
+    const key=it.title.toLowerCase().slice(0,80);
+    if(!seen.has(key)){seen.add(key);items.push(it);}
+  }
+  items.sort((a,b)=>(b.time||"").localeCompare(a.time||""));
+  return items;
+}
+async function gnewsDecode(aid){
+  try{
+    const page=(await fetchText(`https://news.google.com/rss/articles/${aid}?oc=5`,12000)).txt;
+    const sg=page.match(/data-n-a-sg="([^"]+)"/)[1];
+    const ts=+page.match(/data-n-a-ts="([^"]+)"/)[1];
+    const inner=["garturlreq",[["en-US","US",["FINANCE_TOP_INDICES","WEB_TEST_1_0_0"],null,null,1,1,"US:en",null,180,null,null,null,null,null,0,null,null,[1608992183,723341000]],"en-US","US",1,[2,3,4,8],1,0,"655000234",0,0,null,0],aid,ts,sg];
+    const payload=JSON.stringify([[["Fbv4je",JSON.stringify(inner),null,"generic"]]]);
+    const r=await fetch("https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je",{
+      method:"POST",headers:{"User-Agent":UA,"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8"},
+      body:new URLSearchParams({"f.req":payload})});
+    const resp=await r.text();
+    const m=resp.match(/garturlres\\",\\"(https?:\/\/[^\\"]+)/);
+    return m?m[1]:null;
+  }catch{return null;}
+}
+async function translateSi(text){
+  const out=[];
+  for(let i=0;i<text.length;i+=1500){
+    const chunk=text.slice(i,i+1500);
+    try{
+      const r=await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=si&dt=t&q="+encodeURIComponent(chunk),{headers:{"User-Agent":UA}});
+      const data=await r.json();
+      out.push(data[0].map(seg=>seg[0]||"").join(""));
+    }catch{out.push(chunk);}
+  }
+  return out.join("");
+}
+async function searchNews(query,limit=20,lang="si"){
+  const q=query.toLowerCase().replace("resalt","results");
+  const aids=[];
+  const grab=async(url,max)=>{try{const body=(await fetchText(url,12000)).txt;
+    for(const it of [...body.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0,max)){
+      const m=it[1].match(/\/articles\/([^?<]+)/);
+      if(m&&!aids.includes(m[1]))aids.push(m[1]);
+    }}catch{}};
+  await Promise.all([
+    grab("https://news.google.com/rss/search?q="+encodeURIComponent(q+" Sri Lanka")+"&hl=en&gl=LK&ceid=LK:en",limit*2),
+    ...["hirunews.lk","adaderana.lk","newsfirst.lk","lankadeepa.lk","ada.lk"].map(site=>
+      grab("https://news.google.com/rss/search?q="+encodeURIComponent(q+` site:${site}`)+"&hl=en&gl=LK&ceid=LK:en",8))
+  ]);
+  const one=async aid=>{
+    const orig=await gnewsDecode(aid); if(!orig)return null;
+    const variants=[orig];
+    if(orig.includes("hirunews.lk"))variants.unshift(orig.replace(/hirunews\.lk\/(english|en|goldfmnews)\//,"hirunews.lk/"));
+    for(const v of variants){
+      const host=new URL(v).host.replace("www.","");
+      const item=await scrapeArticle(v,SOURCE_NAMES[host]||host).catch(()=>null);
+      if(item&&item.image&&item.body.length>150&&!item.title.includes("Sri Lanka News |")){
+        if(lang==="si"&&!SI.test(item.title)){
+          item.title=await translateSi(item.title);
+          item.description=await translateSi(item.description);
+          item.body=await translateSi(item.body);
+        }
+        return item;
+      }
+    }
+    return null;
+  };
+  const found=await Promise.all(aids.slice(0,12).map(one));
+  const out=[];
+  for(const item of found)if(item&&!out.some(x=>x.title===item.title)){out.push(item);if(out.length>=limit)break;}
+  out.sort((a,b)=>b.date.localeCompare(a.date));
+  return out;
+}
+// ---- PassPaper ----
+const GENERIC=new Set(["download","click here","here","pdf","view","open","get","file",""]);
+function cleanTitle(title,url){
+  let t=(title||"").trim();
+  if(GENERIC.has(t.toLowerCase())||t.length<4){
+    let name=decodeURIComponent(url.replace(/\/$/,"").split("/").pop()||"");
+    name=name.replace(/\.(pdf)$/i,"");
+    const m=url.match(/\/papers\/([^/]+)\/download\//); if(m)name=m[1];
+    t=name;
+  }
+  t=t.replace(/\.pdf$/i,"").replace(/[_\-]+/g," ").replace(/\s+/g," ").trim();
+  t=t.replace(/\b(\d{4})\s*(al|ol)\b/gi,(_,y,e)=>`${y} ${e.toUpperCase()}`);
+  t=t.replace(/\b(al|ol)\b/gi,m=>m.toUpperCase()).replace(/\bict\b/gi,"ICT");
+  t=t.replace(/\w\S*/g,w=>w[0].toUpperCase()+w.slice(1).toLowerCase());
+  return t.replace(/Al /g,"A/L ").replace(/Ol /g,"O/L ").replace(/Ict/g,"ICT");
+}
+function describe(title,source){
+  const y=(title.match(/(19|20)\d{2}/)||[])[0]||"";
+  const med=["Sinhala","Tamil","English"].find(m=>title.toLowerCase().includes(m.toLowerCase()))||"";
+  const exam=title.includes("A/L")?"A/L":title.includes("O/L")?"O/L":"";
+  const bits=[exam,y,med?med+" Medium":"","Past Paper"].filter(Boolean);
+  return bits.join(" · ")+` — ${source}`;
+}
+function searchPapers(query,origin){
+  const words=query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits=[];
+  for(const[url,title,source]of INDEX){
+    const hay=(url+" "+title).toLowerCase();
+    if(!words.every(w=>hay.includes(w)))continue;
+    const t=cleanTitle(title,url);
+    const cov=`${origin}/api/cover?title=${encodeURIComponent(t)}&source=${encodeURIComponent(source)}`;
+    hits.push({url,pdfUrl:url,title:t,name:t,fileName:t+".pdf",description:describe(t,source),source,cover:cov,image:cov,thumbnail:cov});
+    if(hits.length>=100)break;
+  }
+  return hits;
+}
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function coverSvg(title,source){
+  const words=title.split(" "),lines=[];let cur="";
+  for(const w of words){if((cur+" "+w).length>24){lines.push(cur);cur=w;}else cur=(cur+" "+w).trim();}
+  if(cur)lines.push(cur);
+  const tspans=lines.slice(0,5).map((l,i)=>`<tspan x="400" dy="${i?58:0}">${esc(l)}</tspan>`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#7a172a"/></linearGradient></defs><rect width="800" height="800" fill="url(#g)"/><rect x="40" y="40" width="720" height="720" rx="24" fill="none" stroke="#facc15" stroke-width="6"/><text y="280" font-family="sans-serif" font-size="46" font-weight="bold" fill="#fff" text-anchor="middle">${tspans}</text><text x="400" y="660" font-family="sans-serif" font-size="32" fill="#facc15" text-anchor="middle">${esc(source)}</text><text x="400" y="710" font-family="sans-serif" font-size="32" fill="#e2e8f0" text-anchor="middle">LK PassPaper</text></svg>`;
+}
+const json=(obj,extra={})=>new Response(JSON.stringify(obj),{headers:{"Content-Type":"application/json","Access-Control-Allow-Origin":"*",...extra}});
+export default{
+  async fetch(req,env,ctx){
+    const u=new URL(req.url),q=u.searchParams,origin=u.origin;
+    try{
+      if(u.pathname==="/"){
+        return new Response(`<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LK API</title><style>body{font-family:system-ui;background:#0f172a;color:#e2e8f0;margin:0;padding:24px}h1{color:#facc15}a{color:#93c5fd}</style></head><body><h1>🇱🇰 LK API</h1><p>News + PassPaper API — Cloudflare Workers</p><p><a href="/api/news">/api/news</a> · <a href="/api/search?q=2025%20AL%20ICT">/api/search</a> · <a href="/api/status">/api/status</a></p></body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8"}});
+      }
+      if(u.pathname==="/api/status")return json({indexed:INDEX.length,crawling:false,log:["cloudflare workers native"],runtime:"cloudflare-workers"});
+      if(u.pathname==="/api/search"){
+        const hits=searchPapers(q.get("q")||"",origin);
+        return json({status:!!hits.length,count:hits.length,result:hits,results:hits},{"Cache-Control":"public, max-age=3600"});
+      }
+      if(u.pathname==="/api/cover"){
+        const title=(q.get("title")||"Past Paper").slice(0,90),source=(q.get("source")||"LK PassPaper").slice(0,40);
+        return new Response(coverSvg(title,source),{headers:{"Content-Type":"image/svg+xml","Cache-Control":"public, max-age=86400"}});
+      }
+      if(u.pathname==="/api/download"||u.pathname==="/api/paper"){
+        let url=q.get("url")||"";
+        if(!url){
+          const words=(q.get("q")||"").toLowerCase().split(/\s+/).filter(Boolean);
+          const hits=INDEX.filter(([a,t])=>words.every(w=>(a+" "+t).toLowerCase().includes(w)));
+          hits.sort((a,b)=>words.filter(w=>b[1].toLowerCase().includes(w)).length-words.filter(w=>a[1].toLowerCase().includes(w)).length);
+          if(!hits.length)return json({error:"no paper found",q:q.get("q")||""});
+          url=hits[0][0];
+        }
+        if(!/^https?:\/\//.test(url))return json({error:"bad url"});
+        const r=await fetch(url,{headers:{"User-Agent":UA}});
+        if(!r.ok)return json({error:"fetch failed "+r.status,url});
+        let name=decodeURIComponent(url.replace(/\/$/,"").split("/").pop()||"paper.pdf");
+        if(!/\.pdf$/i.test(name))name+=".pdf";
+        return new Response(r.body,{headers:{"Content-Type":"application/pdf","Content-Disposition":`attachment; filename="${name.replace(/"/g,"")}"`}});
+      }
+      if(u.pathname==="/api/image"){
+        const url=q.get("url")||"";
+        if(!/^https?:\/\//.test(url))return json({error:"bad url"});
+        const r=await fetch(url,{headers:{"User-Agent":UA}});
+        if(!r.ok)return json({error:"fetch failed "+r.status});
+        return new Response(r.body,{headers:{"Content-Type":r.headers.get("content-type")||"image/jpeg","Cache-Control":"public, max-age=86400"}});
+      }
+      if(u.pathname==="/api/news"){
+        const limit=Math.min(parseInt(q.get("limit")||"20")||20,100);
+        const query=q.get("q")||"",lang=q.get("lang")||"si";
+        let data=null;
+        try{
+          const cached=env.CACHE?await env.CACHE.get(`news_${lang}`,"json"):null;
+          if(cached){data=cached.data;
+            if(Date.now()-cached.at>600000)ctx.waitUntil((async()=>{const fresh=await refreshNews(lang);
+              if(fresh.length>=10)await env.CACHE.put(`news_${lang}`,JSON.stringify({at:Date.now(),data:fresh}));})());
+          }
+        }catch{}
+        if(!data||data.length<10){
+          const fresh=await refreshNews(lang);
+          if(fresh.length>=(data?data.length:0))data=fresh;
+          if(data&&data.length>=10&&env.CACHE)ctx.waitUntil(env.CACHE.put(`news_${lang}`,JSON.stringify({at:Date.now(),data})));
+        }
+        let out=data;
+        if(lang==="si")out=out.filter(d=>SI.test(d.title));
+        else if(lang==="en")out=out.filter(d=>!SI.test(d.title));
+        if(query){
+          const words=query.toLowerCase().split(/\s+/);
+          const bySource=out.filter(d=>d.source.toLowerCase().includes(query.toLowerCase()));
+          const hits=bySource.length?bySource:out.filter(d=>words.every(w=>(d.title+" "+d.description+" "+d.source).toLowerCase().includes(w)));
+          if(!bySource.length){
+            const found=await searchNews(query,limit,lang);
+            out=found.length?found:(hits.length?hits:out);
+          }else out=hits;
+        }
+        out=out.slice(0,limit).map(d=>({...d,imageProxy:d.image?`${origin}/api/image?url=${encodeURIComponent(d.image)}`:d.image}));
+        return json({status:!!out.length,count:out.length,result:out,results:out});
+      }
+      if(u.pathname==="/api/sites")return json({sites:SITES.map(([name,url])=>({name,url}))});
+      return new Response("not found",{status:404});
+    }catch(e){return json({error:String(e&&e.message||e)},{status:500});}
+  }
+};
