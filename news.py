@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """LK News scraper — single file. All Sri Lanka news sites, parallel + cache.
 Endpoint data: title, description, original image, source, time (no link needed)."""
-import concurrent.futures as cf, html, re, time, urllib.request, urllib.parse
+import concurrent.futures as cf, html, re, threading, time, urllib.request, urllib.parse
 from html.parser import HTMLParser
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
@@ -27,7 +27,15 @@ SITES = [
     ("Neth News", "https://nethnews.lk/"), ("Gossip Lanka", "https://www.gossiplanka.com/"),
 ]
 _cache = {"at": 0, "data": []}
-TTL = 300  # 5 min cache = instant response
+TTL = 300  # 5 min cache; stale data is served instantly while a refresh runs behind it
+_refresh_lock = threading.Lock()
+
+def _trim_body(text, limit=3500):
+    if len(text) <= limit: return text
+    cut = text[:limit]
+    para = cut.rfind("\n\n")
+    if para > limit * 0.5: return cut[:para].rstrip()
+    return cut.rsplit(" ", 1)[0].rstrip() + "…"
 
 def fetch(url, timeout=10, max_bytes=1_500_000):
     url = urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%")
@@ -106,7 +114,7 @@ def scrape_article(url, source):
         if kept and len(para) < 90 and not para.rstrip().endswith((".", "!", "?", "ය", "ි", "ේ")): break
         if kept and len(para) < 140 and "." not in para: break
         kept.append(para)
-    full = "\n\n".join(kept)[:3500]
+    full = _trim_body("\n\n".join(kept))
     if len(full) < 120:  # body in divs (e.g. Hiru): take longest Sinhala text blocks
         text = re.sub(r"<[^>]+>", "\n", clean_body)
         blocks = [re.sub(r"\s+", " ", html.unescape(b)).strip() for b in text.split("\n")]
@@ -118,7 +126,7 @@ def scrape_article(url, source):
                 if "|" in b[-30:]: break
                 if kept2 and len(b) < 140 and "." not in b: break
                 kept2.append(b)
-            full = "\n\n".join(kept2)[:3500]
+            full = _trim_body("\n\n".join(kept2))
     when = m.get("article:published_time", "") or m.get("datepublished", "")
     if not when:
         dm = re.search(r"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})", body)
@@ -159,12 +167,13 @@ def scrape_site(name, base, per_site=6):
                 if len(out) >= per_site: break
     return out
 
-def get_news(limit=50, query="", force=False, lang="si"):
-    now = time.time()
-    if force or now - _cache["at"] > TTL or not _cache["data"]:
-        items, seen = [], set()
+def _refresh():
+    if not _refresh_lock.acquire(blocking=False): return
+    try:
+        items, seen, seen_urls = [], set(), set()
+        sites = [(n, u) for n, u in SITES if not (u in seen_urls or seen_urls.add(u))]
         with cf.ThreadPoolExecutor(max_workers=24) as ex:
-            futs = [ex.submit(scrape_site, n, u) for n, u in SITES]
+            futs = [ex.submit(scrape_site, n, u) for n, u in sites]
             for f in cf.as_completed(futs):
                 try:
                     for it in f.result():
@@ -172,7 +181,18 @@ def get_news(limit=50, query="", force=False, lang="si"):
                         if key not in seen: seen.add(key); items.append(it)
                 except Exception: pass
         items.sort(key=lambda x: x["time"], reverse=True)
-        if items: _cache.update(at=now, data=items)
+        if items: _cache.update(at=time.time(), data=items)
+    finally:
+        _refresh_lock.release()
+
+def get_news(limit=50, query="", force=False, lang="si"):
+    stale = time.time() - _cache["at"] > TTL
+    if force or not _cache["data"]:
+        _refresh()  # nothing to serve yet, so this first call waits
+    elif stale:
+        # Serve the cached news instantly; refresh behind it so no bot user
+        # waits ~14s for a cold scrape every time the 5-minute cache expires.
+        threading.Thread(target=_refresh, daemon=True).start()
     data = _cache["data"]
     if lang == "si":
         data = [d for d in data if re.search(r"[\u0D80-\u0DFF]", d["title"])]
