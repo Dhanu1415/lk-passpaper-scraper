@@ -268,15 +268,9 @@ async function tokenHashIfValid(t,env){
  if(env.API_TOKEN&&await sha256(t)===await sha256(env.API_TOKEN))return 'env';
  if(!env.TOKENS)return '';
  const h=await sha256(t);return (await env.TOKENS.get('tok:'+h))?h:'';}
-async function validApiToken(req,env){
- const t=bearer(req)||req.headers.get('X-API-Key')||'';
- if(t)return !!(await tokenHashIfValid(t,env));
- const sess=cookieVal(req,'lk_api_session');
- if(!sess||!env.TOKENS)return false;
- const bound=await env.TOKENS.get('apisess:'+await sha256(sess));
- if(!bound)return false;
- if(bound==='env')return !!env.API_TOKEN;
- return !!(await env.TOKENS.get('tok:'+bound));}
+async function validApiToken(req,env,u){
+ const t=(u&&u.searchParams.get('api_key'))||bearer(req)||req.headers.get('X-API-Key')||'';
+ return !!(await tokenHashIfValid(t,env));}
 async function loginRate(req,env){try{const ip=req.headers.get('CF-Connecting-IP')||'unknown';
  const k='rl:'+ip+':'+new Date().toISOString().slice(0,13);const v=parseInt(await env.TOKENS.get(k))||0;
  if(v>=15)return false;await env.TOKENS.put(k,String(v+1),{expirationTtl:3600});return true;}catch{return true;}}
@@ -284,12 +278,7 @@ async function handleAuth(req,env,u){
  const p=u.pathname;
  if(!env.TOKENS)return json({error:'TOKENS KV not bound'},{status:500});
  if(p==='/auth/status')return json({setupRequired:!env.ADMIN_PASSWORD&&!(await env.TOKENS.get('admin')),adminPasswordEnv:!!env.ADMIN_PASSWORD});
- if((p==='/auth/cookie'||p==='/api/auth/cookie')&&req.method==='POST'){
-   const bound=await tokenHashIfValid(bearer(req)||req.headers.get('X-API-Key')||'',env);
-   if(!bound)return json({error:'Valid API token required'},{status:401});
-   const sess=randHex(32);
-   await env.TOKENS.put('apisess:'+await sha256(sess),bound,{expirationTtl:86400});
-   return json({ok:true,expiresIn:86400},{'Set-Cookie':'lk_api_session='+sess+'; Path=/api; Max-Age=86400; HttpOnly; Secure; SameSite=Lax'});}
+ if(p==='/auth/cookie'||p==='/api/auth/cookie')return json({error:'Cookie auth removed. Use ?api_key=YOUR_API_KEY'},{status:410,'Set-Cookie':'lk_api_session=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Lax'});
  if(p==='/auth/setup'&&req.method==='POST'){
    if(env.ADMIN_PASSWORD||await env.TOKENS.get('admin'))return json({error:'Admin password already set'},{status:409});
    const {password}=await req.json().catch(()=>({}));
@@ -365,7 +354,7 @@ export default{
     if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/auth/cookie"&&u.pathname!=="/api/stats"&&u.pathname!=="/api/public-stats")ctx.waitUntil(bumpStats(env,u.pathname));
     try{
       if(u.pathname.startsWith("/auth/")||u.pathname==="/api/auth/cookie")return await handleAuth(req,env,u);
-      if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/stats"&&u.pathname!=="/api/public-stats"&&!(await validApiToken(req,env)))
+      if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/stats"&&u.pathname!=="/api/public-stats"&&!(await validApiToken(req,env,u)))
         return unauthorized(req,u);
       if(u.pathname==="/"){
         return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>LK API - NIPUN OFC</title><style>
@@ -433,7 +422,7 @@ pre.json{background:#020617;border:1px solid #334155;border-radius:14px;padding:
 .toast.show{transform:translateX(-50%)}
 @media(max-width:640px){.charts{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:11px}.ep-row{font-size:9.5px;grid-template-columns:minmax(0,1.25fr) minmax(16px,.75fr) 19px}.week{height:106px;gap:3px}.statnum{font-size:22px}.menubtn{padding:9px 11px}}
 </style></head><body><div class="wrap">
-<div class="topbar"><div><h1>🇱🇰 LK API - NIPUN OFC</h1><p class="sub">News + Pass Papers + Image Search API — Cloudflare Workers<br>🔐 API token required · Tap Test to view JSON here · token stays hidden, never in the URL</p></div>
+<div class="topbar"><div><h1>🇱🇰 LK API - NIPUN OFC</h1><p class="sub">News + Pass Papers + Image Search API — Cloudflare Workers<br>🔐 API key required · Add <b>?api_key=YOUR_API_KEY</b> to any endpoint · Tap Test to view JSON here</p></div>
 <div class="menuwrap"><button class="menubtn" id="menubtn" type="button">☰ Menu</button>
 <div class="dropdown" id="dropdown">
 <button data-act="generate">🔑 Generate Token</button>
@@ -472,14 +461,14 @@ function toast(m){var t=document.getElementById('toast');t.textContent=m;t.class
 function apiToken(){return localStorage.getItem('lk_api_token')||''}
 function session(){return sessionStorage.getItem('lk_admin_session')||''}
 function apiFetch(u,opts){opts=opts||{};opts.headers=opts.headers||{};if(apiToken())opts.headers['Authorization']='Bearer '+apiToken();return fetch(u,opts)}
-function tokenState(){document.getElementById('tokenstate').innerHTML=apiToken()?'✅ API token saved on this device (hidden)':'⚠️ No API token saved — generate or set one'}
+function tokenState(){document.getElementById('tokenstate').innerHTML=apiToken()?'✅ API key saved on this device':'⚠️ No API token saved — generate or set one'}
 tokenState();
 var modal=document.getElementById('modal'),sheet=document.getElementById('sheet');
 function openSheet(html){sheet.innerHTML=html;modal.classList.add('open')}
 function closeSheet(){modal.classList.remove('open')}
 modal.addEventListener('click',function(e){if(e.target===modal)closeSheet()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet()});
-function needToken(){openSheet('<h3>🔐 API Token Needed</h3><p>This API is protected. Generate a token from the ☰ Menu (admin password required), or set an existing token. It is saved only on this device and never appears in the URL.</p><div class="row"><button class="btn primary" onclick="closeSheet();startGenerate()">🔑 Generate Token</button><button class="btn" onclick="closeSheet();setTokenFlow()">📌 Set Token</button><button class="btn" onclick="closeSheet()">Close</button></div>')}
+function needToken(){openSheet('<h3>🔐 API Token Needed</h3><p>This API is protected. Generate a token from the ☰ Menu (admin password required), or set an existing token. It is saved on this device and added as ?api_key= when you open an endpoint.</p><div class="row"><button class="btn primary" onclick="closeSheet();startGenerate()">🔑 Generate Token</button><button class="btn" onclick="closeSheet();setTokenFlow()">📌 Set Token</button><button class="btn" onclick="closeSheet()">Close</button></div>')}
 async function testEndpoint(u,openIt){
  if(!apiToken()){needToken();return}
  openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>⏳ Loading…</p>');
@@ -494,20 +483,15 @@ async function testEndpoint(u,openIt){
    document.getElementById('openweb').onclick=function(){openEndpoint(u)};}
   else{var blob=await r.blob();var url=URL.createObjectURL(blob);
    if(ct.indexOf('image')>-1&&!openIt){openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'</p><img class="viewimg" src="'+url+'"><div class="row"><button class="btn primary" id="cpurl">🔗 Copy URL</button><button class="btn" id="openweb">↗ Open</button><button class="btn" onclick="closeSheet()">Close</button></div>');document.getElementById('cpurl').onclick=function(){copyEp(u)};document.getElementById('openweb').onclick=function(){openEndpoint(u)}}
-   else{window.open(url,'_blank');openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'<br>Opened in a new tab (token sent securely, not in the link).</p><div class="row"><button class="btn primary" id="cpurl">🔗 Copy URL</button><button class="btn" id="openweb">↗ Open</button><a class="btn" href="'+url+'" download>⬇ Download</a><button class="btn" onclick="closeSheet()">Close</button></div>');document.getElementById('cpurl').onclick=function(){copyEp(u)};document.getElementById('openweb').onclick=function(){openEndpoint(u)}}}
+   else{window.open(url,'_blank');openSheet('<h3>'+esc(decodeURIComponent(u))+'</h3><p>Status '+r.status+' · '+ms+' ms · '+esc(ct)+'<br>Opened in a new tab with ?api_key= in the link.</p><div class="row"><button class="btn primary" id="cpurl">🔗 Copy URL</button><button class="btn" id="openweb">↗ Open</button><a class="btn" href="'+url+'" download>⬇ Download</a><button class="btn" onclick="closeSheet()">Close</button></div>');document.getElementById('cpurl').onclick=function(){copyEp(u)};document.getElementById('openweb').onclick=function(){openEndpoint(u)}}}
  }catch(e){openSheet('<h3>⚠️ Failed</h3><p>'+esc(e.message)+'</p><div class="row"><button class="btn" onclick="closeSheet()">Close</button></div>')}
 }
 async function copyText(txt,msg){try{await navigator.clipboard.writeText(txt);toast(msg)}catch(e){var ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast(msg)}catch(_){prompt('Copy:',txt)}ta.remove()}}
-async function copyEp(u){copyText(location.origin+u,'🔗 URL copied (no token in link)')}
-async function openEndpoint(u){
+function withKey(u,key){return location.origin+u+(u.indexOf('?')>-1?'&':'?')+'api_key='+key}
+async function copyEp(u){copyText(withKey(u,'YOUR_API_KEY'),'🔗 URL copied — replace YOUR_API_KEY')}
+function openEndpoint(u){
  if(!apiToken()){needToken();return}
- var tab=window.open('about:blank','_blank');
- try{
-  var r=await fetch('/auth/cookie',{method:'POST',headers:{'Authorization':'Bearer '+apiToken()}});
-  if(!r.ok){if(tab)tab.close();toast('🔐 Token rejected — generate or set a new one');return}
-  if(tab){tab.location.href=location.origin+u}else{window.location.href=location.origin+u}
- }catch(e){if(tab)tab.close();toast('⚠️ Could not open — try again')}
-}
+ window.open(withKey(u,encodeURIComponent(apiToken())),'_blank');}
 document.addEventListener('click',function(e){
  var b=e.target.closest('[data-b]');var c=e.target.closest('.card');
  if(b&&c){e.stopPropagation();var u=c.dataset.url;if(b.dataset.b==='test')testEndpoint(u);else if(b.dataset.b==='copy')copyEp(u);else openEndpoint(u);return}
@@ -560,7 +544,7 @@ function startManage(){passwordFlow(async function(){
   if(rr.ok){toast('🗑 Token deleted');startManage()}else toast('⚠️ Delete failed');
  }});
 })}
-function setTokenFlow(){openSheet('<h3>📌 Set API Token</h3><p>Paste an existing token. Saved only on this device, never in the URL.</p><label>API Token</label><input id="settok" autocomplete="off" placeholder="Your token"><div class="row"><button class="btn primary" id="setgo">Save Token</button><button class="btn" id="setclear">Remove Saved</button><button class="btn" onclick="closeSheet()">Cancel</button></div>');
+function setTokenFlow(){openSheet('<h3>📌 Set API Token</h3><p>Paste an existing token. Saved on this device; Open adds it as ?api_key=.</p><label>API Token</label><input id="settok" autocomplete="off" placeholder="Your token"><div class="row"><button class="btn primary" id="setgo">Save Token</button><button class="btn" id="setclear">Remove Saved</button><button class="btn" onclick="closeSheet()">Cancel</button></div>');
  document.getElementById('setgo').onclick=function(){var v=document.getElementById('settok').value.trim();if(!v)return;localStorage.setItem('lk_api_token',v);tokenState();closeSheet();toast('✅ Token saved');loadStats()};
  document.getElementById('setclear').onclick=function(){localStorage.removeItem('lk_api_token');tokenState();closeSheet();toast('Token removed')};}
 var q=document.getElementById('imgq'),btn=document.getElementById('imgbtn'),row=document.getElementById('imgrow'),msg=document.getElementById('imgmsg');
@@ -590,7 +574,7 @@ async function loadStats(){
  statsBtn.disabled=false;statsBtn.classList.remove('spinning')}
 loadStats();setInterval(loadStats,30000);statsBtn.addEventListener('click',loadStats);
 </script></body></html>
-`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Set-Cookie":"lk_api_session=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Lax"}});
       }
       if(u.pathname==="/api/img"||u.pathname==="/api/img/random"||u.pathname==="/api/img/status"){
         const target="https://lk-img.devofc.workers.dev"+(u.pathname==="/api/img/status"?"/api/status":u.pathname)+u.search;
