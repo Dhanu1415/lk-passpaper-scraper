@@ -148,10 +148,11 @@ def scrape_article(url, source):
     when = m.get("article:published_time", "") or m.get("datepublished", "")
     if not when:
         dm = re.search(r"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})", body)
-        if dm: when = f"{dm.group(1)}-{int(dm.group(2)):02d}-{int(dm.group(3)):02d}"
+        if dm and 1 <= int(dm.group(2)) <= 12 and 1 <= int(dm.group(3)) <= 31:
+            when = f"{dm.group(1)}-{int(dm.group(2)):02d}-{int(dm.group(3)):02d}"
     desc = re.sub(r"\s*-?\s*Get the latest breaking news.*?news network\.", "", desc, flags=re.S)
     return {"title": title, "description": desc, "body": full or desc, "image": img, "cover": img,
-            "source": source, "time": when, "date": when[:10] or __import__("datetime").date.today().isoformat()}
+            "source": source, "time": when, "date": (when[:10] if len(when) >= 10 and when[5:7].isdigit() and 1 <= int(when[5:7]) <= 12 and when[8:10].isdigit() and 1 <= int(when[8:10]) <= 31 else __import__("datetime").date.today().isoformat())}
 
 def scrape_hiru(per_site=6):
     try:
