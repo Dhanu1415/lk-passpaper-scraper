@@ -248,6 +248,15 @@ a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 .path{color:#93c5fd;font-family:ui-monospace,monospace;font-size:15px;font-weight:700;word-break:break-all}
 .desc{color:#cbd5e1;font-size:14px;margin-top:4px;line-height:1.5}
 .foot{color:#64748b;font-size:13px;margin-top:28px;text-align:center}
+.imgsec{margin-top:36px}.searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0;padding:14px 16px;border-radius:14px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:16px;outline:none}.searchrow input:focus{border-color:#facc15}.searchrow button{padding:14px 20px;border:0;border-radius:14px;background:#facc15;color:#0f172a;font-size:16px;font-weight:800;cursor:pointer}
+.imgrow{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:14px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.imgcard{flex:0 0 240px;scroll-snap-align:start;background:#1e293b;border:1px solid #334155;border-radius:16px;overflow:hidden;text-decoration:none;color:#e2e8f0}
+.imgcard:first-child{flex-basis:300px;border-color:#facc15}
+.imgcard img{width:100%;height:180px;object-fit:cover;display:block;background:#0b1220}
+.imgcard:first-child img{height:220px}
+.imgcard .t{padding:10px 12px;font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.imgcard .rank{color:#facc15;font-weight:800}
+.imgmsg{color:#94a3b8;padding:16px 4px;font-size:15px}
 </style></head><body><div class="wrap">
 <h1>🇱🇰 LK API</h1><p class="sub">News + PassPaper API — Cloudflare Workers<br>Endpoint එක ඔබන්න / Tap an endpoint to open it</p>
 
@@ -267,8 +276,39 @@ a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 <a class="card" href="/api/status"><div class="path">/api/status</div><div class="desc">API status — indexed papers ගාණ සහ runtime එක</div></a>
 <a class="card" href="/api/sites"><div class="path">/api/sites</div><div class="desc">Scrape කරන news / paper sites list එක</div></a>
 
+
+<h2>🖼️ Image Search — රූප හොයන්න</h2>
+<div class="imgsec">
+<div class="searchrow"><input id="imgq" type="search" placeholder="උදා: Sri Lanka, cat, Maligavila" enterkeyhint="search"><button id="imgbtn" type="button">Search</button></div>
+<div id="imgmsg" class="imgmsg">හොයන්න ඕනේ දේ type කරලා Search ඔබන්න 👆 හොඳම ගැලපෙන results මුලින්ම එනවා, පැත්තට scroll කරන්න 👉</div>
+<div id="imgrow" class="imgrow"></div>
+</div>
 <p class="foot">Powered by Cloudflare Workers ⚡</p>
-</div></body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8"}});
+</div><script>
+var q=document.getElementById('imgq'),btn=document.getElementById('imgbtn'),row=document.getElementById('imgrow'),msg=document.getElementById('imgmsg');
+function esc(t){return String(t||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function run(){
+ var v=q.value.trim(); if(!v){msg.textContent='මුලින් හොයන්න ඕනේ දේ type කරන්න 🙄';return}
+ btn.disabled=true; msg.textContent='⏳ හොයනවා... / Searching...'; row.innerHTML='';
+ fetch('https://lk-img.devofc.workers.dev/api/img?q='+encodeURIComponent(v)+'&limit=20')
+ .then(function(r){return r.json()})
+ .then(function(d){
+   btn.disabled=false;
+   var res=(d&&d.results)||[];
+   if(!res.length){msg.textContent='Results හම්බවුණේ නෑ 🙄 වෙන වචනයක් try කරන්න.';return}
+   msg.textContent='✅ '+res.length+' results — හොඳම එක මුලින්ම ⭐ පැත්තට scroll කරන්න 👉';
+   row.innerHTML=res.map(function(x,i){
+     var img=x.thumbnail||x.image;
+     return '<a class="imgcard" href="'+esc(x.image)+'" target="_blank" rel="noopener"><img loading="lazy" src="'+esc(img)+'" alt="'+esc(x.title)+'"><div class="t"><span class="rank">#'+(i+1)+'</span> '+esc(x.title)+'</div></a>';
+   }).join('');
+   row.scrollLeft=0;
+ })
+ .catch(function(){btn.disabled=false;msg.textContent='⚠️ Error එකක් ආවා, ආයෙ try කරන්න.'});
+}
+btn.addEventListener('click',run);
+q.addEventListener('keydown',function(e){if(e.key==='Enter')run()});
+</script>
+</body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8"}});
       }
       if(u.pathname==="/api/status")return json({indexed:INDEX.length,crawling:false,log:["cloudflare workers native"],runtime:"cloudflare-workers"});
       if(u.pathname==="/api/search"){
