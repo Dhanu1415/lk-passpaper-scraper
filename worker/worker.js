@@ -239,7 +239,36 @@ export default{
     const u=new URL(req.url),q=u.searchParams,origin=u.origin;
     try{
       if(u.pathname==="/"){
-        return new Response(`<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LK API</title><style>body{font-family:system-ui;background:#0f172a;color:#e2e8f0;margin:0;padding:24px}h1{color:#facc15}a{color:#93c5fd}</style></head><body><h1>🇱🇰 LK API</h1><p>News + PassPaper API — Cloudflare Workers</p><p><a href="/api/news">/api/news</a> · <a href="/api/search?q=2025%20AL%20ICT">/api/search</a> · <a href="/api/status">/api/status</a></p></body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8"}});
+        return new Response(`<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LK API — News + PassPaper</title><style>
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:24px 16px 40px}
+.wrap{max-width:720px;margin:0 auto}h1{color:#facc15;margin:0 0 4px;font-size:32px}.sub{color:#94a3b8;margin:0 0 24px}
+h2{color:#facc15;font-size:18px;margin:28px 0 10px}
+a.card{display:block;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:14px 16px;margin:0 0 10px;text-decoration:none;color:#e2e8f0}
+a.card:active,a.card:hover{background:#273549;border-color:#facc15}
+.path{color:#93c5fd;font-family:ui-monospace,monospace;font-size:15px;font-weight:700;word-break:break-all}
+.desc{color:#cbd5e1;font-size:14px;margin-top:4px;line-height:1.5}
+.foot{color:#64748b;font-size:13px;margin-top:28px;text-align:center}
+</style></head><body><div class="wrap">
+<h1>🇱🇰 LK API</h1><p class="sub">News + PassPaper API — Cloudflare Workers<br>Endpoint එක ඔබන්න / Tap an endpoint to open it</p>
+
+<h2>📰 News පුවත්</h2>
+<a class="card" href="/api/news"><div class="path">/api/news</div><div class="desc">අලුත්ම සිංහල පුවත් 20 — title, description, body, image, source, date</div></a>
+<a class="card" href="/api/news?lang=en"><div class="path">/api/news?lang=en</div><div class="desc">English news — latest Sri Lanka news in English</div></a>
+<a class="card" href="/api/news?q=hiru"><div class="path">/api/news?q=hiru</div><div class="desc">News search / source එකෙන් හොයන්න — උදා: hiru, derana, cricket</div></a>
+
+<h2>📄 Pass Papers</h2>
+<a class="card" href="/api/search?q=2025%20AL%20ICT"><div class="path">/api/search?q=2025 AL ICT</div><div class="desc">Past papers හොයන්න — title, description, cover image එක්ක results</div></a>
+<a class="card" href="/api/paper?q=2025%20AL%20ICT"><div class="path">/api/paper?q=2025 AL ICT</div><div class="desc">හොඳම ගැලපෙන paper එකේ PDF එක කෙලින්ම download කරන්න</div></a>
+<a class="card" href="/api/download?q=2025%20AL%20ICT"><div class="path">/api/download?q=2025 AL ICT</div><div class="desc">PDF download — ?q= search එකෙන් හරි ?url= direct link එකෙන් හරි</div></a>
+<a class="card" href="/api/cover?title=2025%20A%2FL%20ICT&source=PACE%20Institute"><div class="path">/api/cover?title=2025 A/L ICT</div><div class="desc">Paper cover image එක — ?title= සහ ?source= දාන්න</div></a>
+
+<h2>🛠️ Other / වෙනත්</h2>
+<a class="card" href="/api/image?url=https%3A%2F%2Fwww.hirunews.lk%2Ffavicon.ico"><div class="path">/api/image?url=...</div><div class="desc">Image proxy — news image එක load වෙන්න ?url= එකට image link එක දාන්න</div></a>
+<a class="card" href="/api/status"><div class="path">/api/status</div><div class="desc">API status — indexed papers ගාණ සහ runtime එක</div></a>
+<a class="card" href="/api/sites"><div class="path">/api/sites</div><div class="desc">Scrape කරන news / paper sites list එක</div></a>
+
+<p class="foot">Powered by Cloudflare Workers ⚡</p>
+</div></body></html>`,{headers:{"Content-Type":"text/html; charset=utf-8"}});
       }
       if(u.pathname==="/api/status")return json({indexed:INDEX.length,crawling:false,log:["cloudflare workers native"],runtime:"cloudflare-workers"});
       if(u.pathname==="/api/search"){
