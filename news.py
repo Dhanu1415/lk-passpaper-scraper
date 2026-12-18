@@ -102,7 +102,7 @@ def scrape_article(url, source):
         t = re.sub(r"<[^>]+>", " ", para)
         t = re.sub(r"\s+", " ", html.unescape(t)).strip()
         if (len(t) > 60 and t not in clean and t.count("·") < 3
-                and len(re.findall(r"[\u0D80-\u0DFF]", t)) > len(t) * 0.25
+                and (len(re.findall(r"[\u0D80-\u0DFF]", t)) > len(t) * 0.25 or len(re.findall(r"[A-Za-z]", t)) > len(t) * 0.6)
                 and "external website" not in t and t.count("News /") < 2
                 and "ජනප්‍රිය පුවත්" not in t and "නවතම" not in t[:20]
                 and not re.search(r"(Contact Us|About Us|Archive|Copyright|Follow .* on:|Tel \+94|@derana|Macroentertainment|All rights reserved|Home උණුසුම්|position:|snow-container|function\s*\(|document\.|-->|Search -->|Obituaries)", t)
@@ -147,6 +147,7 @@ def scrape_article(url, source):
     if not when:
         dm = re.search(r"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})", body)
         if dm: when = f"{dm.group(1)}-{int(dm.group(2)):02d}-{int(dm.group(3)):02d}"
+    desc = re.sub(r"\s*-?\s*Get the latest breaking news.*?news network\.", "", desc, flags=re.S)
     return {"title": title, "description": desc, "body": full or desc, "image": img, "cover": img,
             "source": source, "time": when, "date": when[:10] or __import__("datetime").date.today().isoformat()}
 
