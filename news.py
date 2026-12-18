@@ -128,6 +128,7 @@ def scrape_article(url, source):
                 kept2.append(b)
             full = _trim_body("\n\n".join(kept2))
 
+    full = re.sub(r"Search This Blog.*?across the island\.", "", full, flags=re.S)
     full = re.sub(r"Get the latest breaking news.*?news network\.", "", full, flags=re.S)
     full = re.sub(r"Most visited website in Sri Lanka\.?", "", full)
     full = "\n\n".join(x for x in full.split("\n\n") if not re.search(r"(මුල් පිටුව|Add on Google|Share කරන්න|මෙම ශ්‍රව්‍යයට සවන්)", x))
