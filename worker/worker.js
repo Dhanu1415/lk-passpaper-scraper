@@ -237,7 +237,7 @@ function coverSvg(title,source){
 const STAT_EPS=["/api/news","/api/search","/api/paper","/api/download","/api/cover","/api/image","/api/status","/api/sites","/api/img","/api/img/random","/api/img/status"];
 const statDay=(d=new Date())=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Colombo",year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
 async function bumpStats(env,path){
-  if(!env.STATS||path==="/api/stats")return;
+  if(!env.STATS||path==="/api/stats"||path==="/api/public-stats")return;
   const day=statDay(),keys=["total",`day:${day}`,`ep:${path}`,`dayep:${day}:${path}`];
   await Promise.all(keys.map(async k=>{try{const v=parseInt(await env.STATS.get(k))||0;await env.STATS.put(k,String(v+1));}catch{}}));
 }
@@ -283,7 +283,7 @@ async function loginRate(req,env){try{const ip=req.headers.get('CF-Connecting-IP
 async function handleAuth(req,env,u){
  const p=u.pathname;
  if(!env.TOKENS)return json({error:'TOKENS KV not bound'},{status:500});
- if(p==='/auth/status')return json({setupRequired:!env.ADMIN_PASSWORD&&!(await env.TOKENS.get('admin'))});
+ if(p==='/auth/status')return json({setupRequired:!env.ADMIN_PASSWORD&&!(await env.TOKENS.get('admin')),adminPasswordEnv:!!env.ADMIN_PASSWORD});
  if((p==='/auth/cookie'||p==='/api/auth/cookie')&&req.method==='POST'){
    const bound=await tokenHashIfValid(bearer(req)||req.headers.get('X-API-Key')||'',env);
    if(!bound)return json({error:'Valid API token required'},{status:401});
@@ -291,7 +291,7 @@ async function handleAuth(req,env,u){
    await env.TOKENS.put('apisess:'+await sha256(sess),bound,{expirationTtl:86400});
    return json({ok:true,expiresIn:86400},{'Set-Cookie':'lk_api_session='+sess+'; Path=/api; Max-Age=86400; HttpOnly; Secure; SameSite=Lax'});}
  if(p==='/auth/setup'&&req.method==='POST'){
-   if(await env.TOKENS.get('admin'))return json({error:'Admin password already set'},{status:409});
+   if(env.ADMIN_PASSWORD||await env.TOKENS.get('admin'))return json({error:'Admin password already set'},{status:409});
    const {password}=await req.json().catch(()=>({}));
    if(!password||password.length<8)return json({error:'Password must be at least 8 characters'},{status:400});
    const salt=randHex(16);
@@ -336,10 +336,10 @@ export default{
   async fetch(req,env,ctx){
     const u=new URL(req.url),q=u.searchParams,origin=u.origin;
     if(req.method==="OPTIONS")return new Response(null,{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Authorization, X-API-Key, Content-Type","Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS"}});
-    if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/auth/cookie")ctx.waitUntil(bumpStats(env,u.pathname));
+    if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/auth/cookie"&&u.pathname!=="/api/stats"&&u.pathname!=="/api/public-stats")ctx.waitUntil(bumpStats(env,u.pathname));
     try{
       if(u.pathname.startsWith("/auth/")||u.pathname==="/api/auth/cookie")return await handleAuth(req,env,u);
-      if(u.pathname.startsWith("/api/")&&!(await validApiToken(req,env)))
+      if(u.pathname.startsWith("/api/")&&u.pathname!=="/api/stats"&&u.pathname!=="/api/public-stats"&&!(await validApiToken(req,env)))
         return json({error:"API token required. Send header Authorization: Bearer YOUR_TOKEN or X-API-Key. Generate a token from the home page menu."},{status:401,"WWW-Authenticate":"Bearer"});
       if(u.pathname==="/"){
         return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>LK API - NIPUN OFC</title><style>
@@ -551,9 +551,9 @@ async function run(){var v=q.value.trim();if(!v){msg.textContent='Type something
 btn.addEventListener('click',run);q.addEventListener('keydown',function(e){if(e.key==='Enter')run()});
 function countUp(el,to){var from=parseInt(el.dataset.v||'0',10)||0,start=null;el.dataset.v=to;function step(t){if(!start)start=t;var p=Math.min(1,(t-start)/900);p=1-Math.pow(1-p,3);el.textContent=Math.round(from+(to-from)*p).toLocaleString();if(p<1)requestAnimationFrame(step)}requestAnimationFrame(step)}
 var statsBtn=document.getElementById('stats-refresh');
-async function loadStats(){if(!apiToken()){document.getElementById('stats-updated').textContent='🔐 Add an API token to view live analysis';document.getElementById('ep-chart').innerHTML='<div class="live">Token required</div>';return}
+async function loadStats(){
  statsBtn.disabled=true;statsBtn.classList.add('spinning');
- try{var r=await apiFetch('/api/stats');if(!r.ok)throw new Error(r.status);var d=await r.json();
+ try{var r=await fetch('/api/public-stats',{cache:'no-store'});if(!r.ok)throw new Error(r.status);var d=await r.json();
   countUp(document.getElementById('stat-total'),d.total||0);countUp(document.getElementById('stat-today'),d.today||0);
   var eps=Object.keys(d.by_endpoint||{}).map(function(k){return{endpoint:k,count:d.by_endpoint[k]}}).sort(function(a,b){return b.count-a.count});
   var max=Math.max.apply(null,eps.map(function(x){return x.count}).concat([1]));
@@ -562,7 +562,7 @@ async function loadStats(){if(!apiToken()){document.getElementById('stats-update
   document.getElementById('week-chart').innerHTML=days.map(function(x){var dt=new Date(x.date+'T00:00:00');return '<div class="day"><div class="day-count">'+x.count+'</div><div class="day-bar" data-h="'+Math.max(4,Math.round(x.count/dmax*58))+'"></div><div class="day-label">'+names[dt.getDay()]+'<br>'+x.date.slice(8)+'</div></div>'}).join('');
   requestAnimationFrame(function(){requestAnimationFrame(function(){document.querySelectorAll('.ep-fill').forEach(function(el){el.style.width=el.dataset.w+'%'});document.querySelectorAll('.day-bar').forEach(function(el){el.style.height=el.dataset.h+'px'})})});
   document.getElementById('stats-updated').textContent='Live · Updated '+new Date().toLocaleTimeString()+' · every 30 seconds';
- }catch(e){document.getElementById('stats-updated').textContent='🔐 Token invalid or stats unavailable'}
+ }catch(e){document.getElementById('stats-updated').textContent='⚠️ Stats unavailable — tap Refresh'}
  statsBtn.disabled=false;statsBtn.classList.remove('spinning')}
 loadStats();setInterval(loadStats,30000);statsBtn.addEventListener('click',loadStats);
 </script></body></html>
@@ -573,7 +573,7 @@ loadStats();setInterval(loadStats,30000);statsBtn.addEventListener('click',loadS
         const r=await (env.IMG?env.IMG.fetch(target,{headers:{"User-Agent":UA}}):fetch(target,{headers:{"User-Agent":UA}}));
         return new Response(r.body,{status:r.status,headers:{"Content-Type":r.headers.get("Content-Type")||"application/json","Access-Control-Allow-Origin":"*","Cache-Control":"public, max-age=300"}});
       }
-      if(u.pathname==="/api/stats")return json(await getStats(env));
+      if(u.pathname==="/api/stats"||u.pathname==="/api/public-stats")return json(await getStats(env),{"Cache-Control":"no-store"});
       if(u.pathname==="/api/status")return json({indexed:INDEX.length,crawling:false,log:["cloudflare workers native"],runtime:"cloudflare-workers"});
       if(u.pathname==="/api/search"){
         const hits=searchPapers(q.get("q")||"",origin);
