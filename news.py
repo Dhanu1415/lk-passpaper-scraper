@@ -127,6 +127,20 @@ def scrape_article(url, source):
                 if kept2 and len(b) < 140 and "." not in b: break
                 kept2.append(b)
             full = _trim_body("\n\n".join(kept2))
+
+    # keep only paragraphs related to this article (title/description anchor)
+    def _words(t): return set(re.findall(r"[\u0D80-\u0DFF]{3,}|[A-Za-z]{4,}", t))
+    anchor_words = _words(title + " " + desc)
+    if anchor_words and full:
+        paras2 = full.split("\n\n")
+        scored = [(len(_words(x) & anchor_words), x) for x in paras2]
+        start = next((i for i, (sc, _) in enumerate(scored) if sc >= 2), 0)
+        kept3 = []
+        for sc, x in scored[start:]:
+            if kept3 and sc == 0 and len(x) < 160: break
+            if re.search(r'"[^"]{10,}"\s*-\s*ඇමති', x) and sc < 2: break
+            kept3.append(x)
+        if kept3: full = "\n\n".join(dict.fromkeys(kept3))[:3500]
     when = m.get("article:published_time", "") or m.get("datepublished", "")
     if not when:
         dm = re.search(r"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})", body)
