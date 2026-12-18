@@ -237,7 +237,7 @@ def translate_si(text):
             out.append(chunk)
     return "".join(out)
 
-def search_news(query, limit=20):
+def search_news(query, limit=20, lang="si"):
     q = query.lower().replace("resalt", "results")
     url = "https://news.google.com/rss/search?q=" + urllib.parse.quote(q + " Sri Lanka") + "&hl=en&gl=LK&ceid=LK:en"
     try:
@@ -266,7 +266,7 @@ def search_news(query, limit=20):
         for v in variants:
             item = scrape_article(v, urllib.parse.urlparse(v).netloc.replace("www.", ""))
             if item and item["image"] and len(item["body"]) > 150 and "Sri Lanka News |" not in item["title"]:
-                if not re.search(r"[\u0D80-\u0DFF]", item["title"]):
+                if lang == "si" and not re.search(r"[\u0D80-\u0DFF]", item["title"]):
                     item["title"] = translate_si(item["title"])
                     item["description"] = translate_si(item["description"])
                     item["body"] = translate_si(item["body"])
@@ -299,7 +299,7 @@ def get_news(limit=50, query="", force=False, lang="si"):
         by_source = [d for d in data if query in d["source"].lower()]
         hits = by_source or [d for d in data if all(w in (d["title"] + " " + d["description"] + " " + d["source"]).lower() for w in words)]
         if not by_source:
-            found = search_news(query, limit)
+            found = search_news(query, limit, lang)
             data = found or hits or data
         else:
             data = hits
