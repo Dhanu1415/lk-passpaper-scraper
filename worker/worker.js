@@ -329,31 +329,7 @@ const json=(obj,extra={})=>{const{status=200,...h}=extra;return new Response(JSO
 function unauthorized(req,u,forceJson){
  const supplied=!!((u&&u.searchParams.get('api_key'))||bearer(req)||req.headers.get('X-API-Key'));
  const invalid=supplied||forceJson;
- const accept=req.headers.get('Accept')||'';
  const path=u.pathname;
- if(!forceJson&&accept.includes('text/html')){
-  const epath=path.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>401 · LK API - NIPUN OFC</title><style>
-*{box-sizing:border-box}html,body{margin:0;padding:0;width:100%;overflow-x:hidden}
-body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:radial-gradient(900px 480px at 80% -10%,#1d3a5f,transparent),#0f172a;color:#e2e8f0}
-.box{width:100%;max-width:min(560px,100%);background:linear-gradient(145deg,#1e293b,#16233d);border:1px solid #334155;border-radius:22px;padding:clamp(20px,5vw,40px);text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);animation:up .5s ease both;overflow-wrap:anywhere}
-@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-.lock{font-size:clamp(40px,11vw,54px);line-height:1}.code{color:#facc15;font-size:clamp(40px,12vw,64px);font-weight:900;line-height:1;margin:8px 0}
-h1{margin:6px 0;font-size:clamp(20px,5.5vw,28px);line-height:1.25}p{color:#cbd5e1;line-height:1.65;font-size:clamp(13.5px,3.8vw,15px)}
-.path{display:block;background:#0f172a;border:1px solid #334155;color:#93c5fd;border-radius:10px;padding:9px 12px;font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-all}
-code{display:inline-block;max-width:100%;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:3px 8px;color:#facc15;font-size:12.5px;overflow-wrap:anywhere;word-break:break-all}
-a.btn{display:inline-block;max-width:100%;margin-top:18px;background:#facc15;color:#0f172a;font-weight:900;text-decoration:none;border-radius:13px;padding:13px 22px}
-.foot{margin-top:24px;color:#94a3b8;font-size:13px;line-height:1.6}.foot b{color:#facc15}
-@media(max-width:420px){.box{border-radius:18px}a.btn{width:100%}}
-</style></head><body><main class="box"><div class="lock">${invalid?'🚫':'🔐'}</div><div class="code">401</div>
-<h1>${invalid?'Invalid API Key 😼':'API Token Required 😼'}</h1>
-<p>${invalid?'Oops — that API key is <b>wrong</b> or deleted. Check it and try again.':'Hold on — this endpoint is protected by <b>NIPUN OFC</b>. A valid API token is required to access it.'} No valid token, no entry. ⚡</p>
-<p><span class="path">${epath}</span></p>
-<p>Add your key like this:<br><code>?api_key=YOUR_API_KEY</code><br>or send header <code>Authorization: Bearer YOUR_TOKEN</code>.<br>Need a token? Generate one from the ☰ Menu on the home page (admin password required).</p>
-<a class="btn" href="/">🏠 Back to LK API Home</a>
-<div class="foot">⚡ Powered by <b>NIPUN OFC</b> · N TECH PRO<br>Built by Nipun Dhanujaya · devofc.top</div>
-</main></body></html>`,{status:401,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","WWW-Authenticate":"Bearer"}});
- }
  return json({
   status:false,
   code:401,
@@ -379,11 +355,11 @@ export default{
         return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>LK API - NIPUN OFC</title><style>
 *{box-sizing:border-box}html,body{overflow-x:hidden;margin:0;padding:0}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#1d3a5f,transparent),#0f172a;color:#e2e8f0;min-height:100vh}
 .wrap{width:100%;max-width:1280px;margin:0 auto;padding:clamp(14px,3vw,34px) clamp(12px,3.5vw,40px) 34px}
-.topbar{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
-h1{color:#facc15;margin:0 0 4px;font-size:clamp(24px,5vw,42px);line-height:1.12}
+.topbar{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}.topbar>div:first-child{flex:1 1 auto;min-width:0}
+h1{color:#facc15;margin:0 0 4px;font-size:clamp(16px,5.4vw,42px);line-height:1.12;white-space:nowrap;letter-spacing:-.02em}
 .sub{color:#94a3b8;margin:0 0 20px;font-size:clamp(13px,2vw,16px);line-height:1.55}
 .menuwrap{position:relative;flex:0 0 auto}
-.menubtn,.btn{border:1px solid #475569;background:#1e293b;color:#facc15;border-radius:12px;padding:10px 14px;font-weight:800;cursor:pointer;font-size:14px;text-decoration:none;display:inline-block}
+.menubtn{white-space:nowrap}.menubtn,.btn{border:1px solid #475569;background:#1e293b;color:#facc15;border-radius:12px;padding:10px 14px;font-weight:800;cursor:pointer;font-size:14px;text-decoration:none;display:inline-block}
 .menubtn:hover,.btn:hover{border-color:#facc15}.btn.primary{background:#facc15;color:#0f172a;border-color:#facc15}.btn.danger{color:#fca5a5}.btn.small{padding:7px 11px;font-size:12.5px;border-radius:99px}
 .dropdown{display:none;position:absolute;right:0;top:calc(100% + 8px);width:240px;background:#16233d;border:1px solid #334155;border-radius:16px;padding:8px;z-index:50;box-shadow:0 18px 44px rgba(0,0,0,.5)}
 .dropdown.open{display:block;animation:fadeUp .25s ease both}
@@ -444,11 +420,12 @@ pre.json{background:#020617;border:1px solid #334155;border-radius:14px;padding:
 <div class="topbar"><div><h1>🇱🇰 LK API - NIPUN OFC</h1><p class="sub">News + Pass Papers + Image Search API — Cloudflare Workers<br>🔐 API key required · Add <b>?api_key=YOUR_API_KEY</b> to any endpoint · Tap Test to view JSON here</p></div>
 <div class="menuwrap"><button class="menubtn" id="menubtn" type="button">☰ Menu</button>
 <div class="dropdown" id="dropdown">
-<button data-act="generate">🔑 Generate Token</button>
-<button data-act="manage">🗂️ Manage / Delete Tokens</button>
-<button data-act="settoken">📌 Set API Token</button>
-<button data-act="logout">🚪 Logout Admin</button>
-<div class="tokenstate" id="tokenstate">Checking…</div>
+<button data-act="login" id="menu-login">🔐 Login</button>
+<button data-act="generate" class="admin-only" style="display:none">🔑 Generate Token</button>
+<button data-act="manage" class="admin-only" style="display:none">🗂️ Manage / Delete Tokens</button>
+<button data-act="settoken" class="admin-only" style="display:none">📌 Set API Token</button>
+<button data-act="logout" class="admin-only" style="display:none">🚪 Logout Admin</button>
+<div class="tokenstate admin-only" id="tokenstate" style="display:none">Checking…</div>
 </div></div></div>
 <div class="banner" id="setupbanner">⚠️ <b>First-time setup:</b> set your admin password now to protect token generation. <button class="btn small primary" id="setupbtn" type="button" style="margin-left:8px">Set Password</button></div>
 <section class="analysis"><div class="analysis-head"><h3>📊 API Analysis</h3><button class="btn small refreshbtn" id="stats-refresh" type="button"><span class="ric">↻</span> Refresh</button></div>
@@ -481,7 +458,8 @@ function apiToken(){return localStorage.getItem('lk_api_token')||''}
 function session(){return sessionStorage.getItem('lk_admin_session')||''}
 function apiFetch(u,opts){opts=opts||{};opts.headers=opts.headers||{};if(apiToken())opts.headers['Authorization']='Bearer '+apiToken();return fetch(u,opts)}
 function tokenState(){document.getElementById('tokenstate').innerHTML=apiToken()?'✅ API key saved on this device':'⚠️ No API token saved — generate or set one'}
-tokenState();
+function renderMenu(){var logged=!!session();var li=document.getElementById('menu-login');if(li)li.style.display=logged?'none':'block';document.querySelectorAll('.admin-only').forEach(function(el){el.style.display=logged?(el.id==='tokenstate'?'block':'block'):'none'});if(logged)tokenState()}
+tokenState();renderMenu();
 var modal=document.getElementById('modal'),sheet=document.getElementById('sheet');
 function openSheet(html){sheet.innerHTML=html;modal.classList.add('open')}
 function closeSheet(){modal.classList.remove('open')}
@@ -520,8 +498,8 @@ var dd=document.getElementById('dropdown');
 document.getElementById('menubtn').addEventListener('click',function(e){e.stopPropagation();dd.classList.toggle('open')});
 document.addEventListener('click',function(e){if(!e.target.closest('.menuwrap'))dd.classList.remove('open')});
 dd.addEventListener('click',function(e){var a=e.target.dataset&&e.target.dataset.act;if(!a)return;dd.classList.remove('open');
- if(a==='generate')startGenerate();else if(a==='manage')startManage();else if(a==='settoken')setTokenFlow();
- else if(a==='logout'){sessionStorage.removeItem('lk_admin_session');toast('🚪 Admin logged out')}});
+ if(a==='login')passwordFlow(function(){renderMenu()});else if(a==='generate')startGenerate();else if(a==='manage')startManage();else if(a==='settoken')setTokenFlow();
+ else if(a==='logout'){sessionStorage.removeItem('lk_admin_session');renderMenu();toast('🚪 Admin logged out')}});
 async function authStatus(){try{var r=await fetch('/auth/status');return await r.json()}catch(e){return{}}}
 authStatus().then(function(d){if(d.setupRequired)document.getElementById('setupbanner').classList.add('show')});
 document.getElementById('setupbtn').addEventListener('click',function(){passwordFlow(function(){document.getElementById('setupbanner').classList.remove('show');startGenerate()})});
@@ -537,7 +515,7 @@ async function passwordFlow(next){
   var r=await fetch(setup?'/auth/setup':'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
   var d=await r.json().catch(function(){return{}});
   if(!r.ok){document.getElementById('pwerr').textContent=d.error||'Failed';return}
-  sessionStorage.setItem('lk_admin_session',d.session);document.getElementById('setupbanner').classList.remove('show');toast('✅ Admin logged in');next();
+  sessionStorage.setItem('lk_admin_session',d.session);document.getElementById('setupbanner').classList.remove('show');renderMenu();toast('✅ Admin logged in');next();
  };
 }
 function startGenerate(){passwordFlow(function(){
