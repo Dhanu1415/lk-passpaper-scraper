@@ -262,8 +262,10 @@ const randHex=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
 const bearer=req=>{const a=req.headers.get('Authorization')||'';return a.startsWith('Bearer ')?a.slice(7).trim():'';};
 async function makeSession(env){const s=randHex(32);await env.TOKENS.put('sess:'+await sha256(s),'1',{expirationTtl:86400});return s;}
 async function isAdmin(req,env){const s=bearer(req);if(!s||!env.TOKENS)return false;return !!(await env.TOKENS.get('sess:'+await sha256(s)));}
-async function validApiToken(req,env){if(!env.TOKENS)return false;
+async function validApiToken(req,env){
  const t=bearer(req)||req.headers.get('X-API-Key')||'';if(!t)return false;
+ if(env.API_TOKEN&&await sha256(t)===await sha256(env.API_TOKEN))return true;
+ if(!env.TOKENS)return false;
  return !!(await env.TOKENS.get('tok:'+await sha256(t)));}
 async function loginRate(req,env){try{const ip=req.headers.get('CF-Connecting-IP')||'unknown';
  const k='rl:'+ip+':'+new Date().toISOString().slice(0,13);const v=parseInt(await env.TOKENS.get(k))||0;
@@ -271,7 +273,7 @@ async function loginRate(req,env){try{const ip=req.headers.get('CF-Connecting-IP
 async function handleAuth(req,env,u){
  const p=u.pathname;
  if(!env.TOKENS)return json({error:'TOKENS KV not bound'},{status:500});
- if(p==='/auth/status')return json({setupRequired:!(await env.TOKENS.get('admin'))});
+ if(p==='/auth/status')return json({setupRequired:!env.ADMIN_PASSWORD&&!(await env.TOKENS.get('admin'))});
  if(p==='/auth/setup'&&req.method==='POST'){
    if(await env.TOKENS.get('admin'))return json({error:'Admin password already set'},{status:409});
    const {password}=await req.json().catch(()=>({}));
@@ -281,9 +283,12 @@ async function handleAuth(req,env,u){
    return json({ok:true,session:await makeSession(env)});}
  if(p==='/auth/login'&&req.method==='POST'){
    if(!(await loginRate(req,env)))return json({error:'Too many attempts, try later'},{status:429});
+   const {password}=await req.json().catch(()=>({}));
+   if(env.ADMIN_PASSWORD){
+     if(!password||await sha256(password)!==await sha256(env.ADMIN_PASSWORD))return json({error:'Wrong password'},{status:401});
+     return json({ok:true,session:await makeSession(env)});}
    const admin=await env.TOKENS.get('admin','json');
    if(!admin)return json({error:'Setup required first'},{status:409});
-   const {password}=await req.json().catch(()=>({}));
    if(!password||await pbkdf(password,admin.salt)!==admin.hash)return json({error:'Wrong password'},{status:401});
    return json({ok:true,session:await makeSession(env)});}
  if(p==='/auth/tokens'||p.startsWith('/auth/tokens/')){
