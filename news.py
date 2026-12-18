@@ -202,6 +202,41 @@ def _refresh():
 
 LK_DOMAINS = ["hirunews.lk","adaderana.lk","newsfirst.lk","lankadeepa.lk","ada.lk","divaina.lk",
               "aruna.lk","srilankamirror.com","lankacnews.com","gossiplanka.com","mawbima.lk","dinamina.lk"]
+def _gnews_decode(aid):
+    import json as _json
+    try:
+        _, page = fetch(f"https://news.google.com/rss/articles/{aid}?oc=5", timeout=12, max_bytes=2_000_000)
+        sg = re.search(r'data-n-a-sg="([^"]+)"', page).group(1)
+        ts = int(re.search(r'data-n-a-ts="([^"]+)"', page).group(1))
+        inner = ["garturlreq", [["en-US", "US", ["FINANCE_TOP_INDICES", "WEB_TEST_1_0_0"], None, None, 1, 1,
+                 "US:en", None, 180, None, None, None, None, None, 0, None, None, [1608992183, 723341000]],
+                 "en-US", "US", 1, [2, 3, 4, 8], 1, 0, "655000234", 0, 0, None, 0], aid, ts, sg]
+        payload = _json.dumps([[["Fbv4je", _json.dumps(inner), None, "generic"]]])
+        data = urllib.parse.urlencode({"f.req": payload}).encode()
+        req = urllib.request.Request("https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je",
+              data=data, headers={"User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            resp = r.read().decode()
+        m = re.search(r'garturlres\\",\\"(https?://[^\\"]+)', resp)
+        return m.group(1) if m else None
+    except Exception:
+        return None
+
+
+def translate_si(text):
+    import json as _json
+    out = []
+    for chunk in [text[i:i+1500] for i in range(0, len(text), 1500)]:
+        try:
+            url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=si&dt=t&q=" + urllib.parse.quote(chunk)
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                data = _json.loads(r.read().decode())
+            out.append("".join(seg[0] for seg in data[0] if seg[0]))
+        except Exception:
+            out.append(chunk)
+    return "".join(out)
+
 def search_news(query, limit=20):
     q = query.lower().replace("resalt", "results")
     url = "https://news.google.com/rss/search?q=" + urllib.parse.quote(q + " Sri Lanka") + "&hl=en&gl=LK&ceid=LK:en"
@@ -209,21 +244,41 @@ def search_news(query, limit=20):
         _, body = fetch(url, timeout=12, max_bytes=2_000_000)
     except Exception:
         return []
+    aids = []
+    for it in re.findall(r"<item>(.*?)</item>", body, re.S)[:limit * 2]:
+        m = re.search(r"/articles/([^?<]+)", it)
+        if m: aids.append(m.group(1))
+    for site in ["hirunews.lk", "adaderana.lk", "newsfirst.lk", "lankadeepa.lk", "ada.lk"]:
+        try:
+            u2 = "https://news.google.com/rss/search?q=" + urllib.parse.quote(q + f" site:{site}") + "&hl=en&gl=LK&ceid=LK:en"
+            _, b2 = fetch(u2, timeout=12, max_bytes=2_000_000)
+            for it in re.findall(r"<item>(.*?)</item>", b2, re.S)[:8]:
+                m = re.search(r"/articles/([^?<]+)", it)
+                if m and m.group(1) not in aids: aids.append(m.group(1))
+        except Exception: pass
+    def one(aid):
+        orig = _gnews_decode(aid)
+        if not orig: return None
+        # Sinhala counterpart of the same story where the site has one
+        variants = [orig]
+        if "hirunews.lk" in orig:
+            variants.insert(0, re.sub(r"hirunews\.lk/(english|en|goldfmnews)/", "hirunews.lk/", orig))
+        for v in variants:
+            item = scrape_article(v, urllib.parse.urlparse(v).netloc.replace("www.", ""))
+            if item and item["image"] and len(item["body"]) > 150 and "Sri Lanka News |" not in item["title"]:
+                if not re.search(r"[\u0D80-\u0DFF]", item["title"]):
+                    item["title"] = translate_si(item["title"])
+                    item["description"] = translate_si(item["description"])
+                    item["body"] = translate_si(item["body"])
+                return item
+        return None
     out = []
-    for it in re.findall(r"<item>(.*?)</item>", body, re.S)[:limit]:
-        title = html.unescape(re.search(r"<title>([^<]+)</title>", it).group(1))
-        source = html.unescape(re.search(r'<source[^>]*>([^<]+)</source>', it).group(1)) if "<source" in it else "LK News"
-        title = re.sub(r"\s*-\s*" + re.escape(source) + r"$", "", title)
-        pub = re.search(r"<pubDate>([^<]+)</pubDate>", it)
-        date = ""
-        if pub:
-            try:
-                from email.utils import parsedate_to_datetime
-                date = parsedate_to_datetime(pub.group(1)).date().isoformat()
-            except Exception: pass
-        cover = "https://lk-passpaper-54fd036610a7.herokuapp.com/api/cover?title=" + urllib.parse.quote(title) + "&source=" + urllib.parse.quote(source)
-        out.append({"title": title, "description": title, "body": title, "image": cover,
-                    "cover": cover, "source": source, "time": date, "date": date})
+    with cf.ThreadPoolExecutor(max_workers=10) as ex:
+        for item in ex.map(one, aids):
+            if item and item["title"] not in [x["title"] for x in out]:
+                out.append(item)
+                if len(out) >= limit: break
+    out.sort(key=lambda x: x["date"], reverse=True)
     return out
 
 def get_news(limit=50, query="", force=False, lang="si"):
