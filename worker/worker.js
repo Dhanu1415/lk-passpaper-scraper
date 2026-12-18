@@ -233,10 +233,30 @@ function coverSvg(title,source){
   const tspans=lines.slice(0,5).map((l,i)=>`<tspan x="400" dy="${i?58:0}">${esc(l)}</tspan>`).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#7a172a"/></linearGradient></defs><rect width="800" height="800" fill="url(#g)"/><rect x="40" y="40" width="720" height="720" rx="24" fill="none" stroke="#facc15" stroke-width="6"/><text y="280" font-family="sans-serif" font-size="46" font-weight="bold" fill="#fff" text-anchor="middle">${tspans}</text><text x="400" y="660" font-family="sans-serif" font-size="32" fill="#facc15" text-anchor="middle">${esc(source)}</text><text x="400" y="710" font-family="sans-serif" font-size="32" fill="#e2e8f0" text-anchor="middle">LK PassPaper</text></svg>`;
 }
+
+const STAT_EPS=["/api/news","/api/search","/api/paper","/api/download","/api/cover","/api/image","/api/status","/api/sites","/api/img","/api/img/random","/api/img/status"];
+const statDay=(d=new Date())=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Colombo",year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
+async function bumpStats(env,path){
+  if(!env.STATS||path==="/api/stats")return;
+  const day=statDay(),keys=["total",`day:${day}`,`ep:${path}`,`dayep:${day}:${path}`];
+  await Promise.all(keys.map(async k=>{try{const v=parseInt(await env.STATS.get(k))||0;await env.STATS.put(k,String(v+1));}catch{}}));
+}
+async function getStats(env){
+  if(!env.STATS)return{total:0,today:0,by_endpoint:{},last_7_days:[],note:"STATS KV not bound"};
+  const days=[...Array(7)].map((_,i)=>statDay(new Date(Date.now()-i*864e5))).reverse();
+  const [total,today,...rest]=await Promise.all([env.STATS.get("total"),env.STATS.get(`day:${statDay()}`),
+    ...STAT_EPS.map(e=>env.STATS.get(`ep:${e}`)),...days.map(d=>env.STATS.get(`day:${d}`))]);
+  const by={};STAT_EPS.forEach((e,i)=>by[e]=parseInt(rest[i])||0);
+  return{total:parseInt(total)||0,today:parseInt(today)||0,date:statDay(),timezone:"Asia/Colombo",
+    by_endpoint:by,top_endpoints:Object.entries(by).sort((a,b)=>b[1]-a[1]).filter(x=>x[1]>0).map(([endpoint,count])=>({endpoint,count})),
+    last_7_days:days.map((d,i)=>({date:d,count:parseInt(rest[STAT_EPS.length+i])||0})),
+    store:"Cloudflare KV lk-api-stats",note:"KV is eventually consistent; counts may lag slightly under concurrency."};
+}
 const json=(obj,extra={})=>new Response(JSON.stringify(obj),{headers:{"Content-Type":"application/json","Access-Control-Allow-Origin":"*",...extra}});
 export default{
   async fetch(req,env,ctx){
     const u=new URL(req.url),q=u.searchParams,origin=u.origin;
+    if(u.pathname.startsWith("/api/"))ctx.waitUntil(bumpStats(env,u.pathname));
     try{
       if(u.pathname==="/"){
         return new Response(`<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LK API — News + PassPaper</title><style>
@@ -247,6 +267,7 @@ a.card{display:block;background:#1e293b;border:1px solid #334155;border-radius:1
 a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 .path{color:#93c5fd;font-family:ui-monospace,monospace;font-size:15px;font-weight:700;word-break:break-all}
 .desc{color:#cbd5e1;font-size:14px;margin-top:4px;line-height:1.5}
+.statsbar{display:flex;flex-wrap:wrap;gap:6px 14px;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:8px 12px;margin:0 0 18px;font-size:13px;color:#94a3b8}.statsbar b{color:#facc15}.statsbar a{color:#93c5fd;text-decoration:none}
 .foot{color:#64748b;font-size:13px;margin-top:28px;text-align:center}
 .imgsec{margin-top:36px}.searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0;padding:14px 16px;border-radius:14px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:16px;outline:none}.searchrow input:focus{border-color:#facc15}.searchrow button{padding:14px 20px;border:0;border-radius:14px;background:#facc15;color:#0f172a;font-size:16px;font-weight:800;cursor:pointer}
 .imgrow{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:14px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
@@ -258,6 +279,7 @@ a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 .imgcard .rank{color:#facc15;font-weight:800}
 .imgmsg{color:#94a3b8;padding:16px 4px;font-size:15px}
 </style></head><body><div class="wrap">
+<div class="statsbar" id="statsbar">📊 Requests: <b>…</b></div>
 <h1>🇱🇰 LK API</h1><p class="sub">News + PassPaper API — Cloudflare Workers<br>Endpoint එක ඔබන්න / Tap an endpoint to open it</p>
 
 <h2>📰 News පුවත්</h2>
@@ -311,6 +333,11 @@ function run(){
  })
  .catch(function(){btn.disabled=false;msg.textContent='⚠️ Error එකක් ආවා, ආයෙ try කරන්න.'});
 }
+fetch('/api/stats').then(function(r){return r.json()}).then(function(d){
+  var top=(d.top_endpoints||[]).slice(0,3).map(function(x){return x.endpoint+' <b>'+x.count+'</b>'}).join(' · ');
+  var wk=(d.last_7_days||[]).map(function(x){return x.count}).join(' / ');
+  document.getElementById('statsbar').innerHTML='📊 Total <b>'+d.total+'</b> · Today <b>'+d.today+'</b>'+(top?' · Top: '+top:'')+' · Last 7d: '+wk+' · <a href="/api/stats">/api/stats</a>';
+}).catch(function(){});
 btn.addEventListener('click',run);
 q.addEventListener('keydown',function(e){if(e.key==='Enter')run()});
 </script>
@@ -321,6 +348,7 @@ q.addEventListener('keydown',function(e){if(e.key==='Enter')run()});
         const r=await (env.IMG?env.IMG.fetch(target,{headers:{"User-Agent":UA}}):fetch(target,{headers:{"User-Agent":UA}}));
         return new Response(r.body,{status:r.status,headers:{"Content-Type":r.headers.get("Content-Type")||"application/json","Access-Control-Allow-Origin":"*","Cache-Control":"public, max-age=300"}});
       }
+      if(u.pathname==="/api/stats")return json(await getStats(env));
       if(u.pathname==="/api/status")return json({indexed:INDEX.length,crawling:false,log:["cloudflare workers native"],runtime:"cloudflare-workers"});
       if(u.pathname==="/api/search"){
         const hits=searchPapers(q.get("q")||"",origin);
