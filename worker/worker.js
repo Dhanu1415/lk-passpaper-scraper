@@ -259,13 +259,13 @@ export default{
     if(u.pathname.startsWith("/api/"))ctx.waitUntil(bumpStats(env,u.pathname));
     try{
       if(u.pathname==="/"){
-        return new Response(`<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LK API — News + PassPaper</title><style>
-*{box-sizing:border-box}body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:24px 16px 40px}
-.wrap{max-width:720px;margin:0 auto}h1{color:#facc15;margin:0 0 4px;font-size:32px}.sub{color:#94a3b8;margin:0 0 24px}
+        return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LK API - NIPUN OFC</title><style>
+*{box-sizing:border-box}html,body{overflow-x:hidden}body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:clamp(14px,4vw,24px) clamp(10px,4vw,16px) 40px}
+.wrap{max-width:720px;width:100%;margin:0 auto;min-width:0}h1{color:#facc15;margin:0 0 4px;font-size:clamp(24px,7vw,34px);line-height:1.15;overflow-wrap:break-word}.sub{color:#94a3b8;margin:0 0 24px;font-size:clamp(13px,3.8vw,16px);line-height:1.5}
 h2{color:#facc15;font-size:18px;margin:28px 0 10px}
 a.card{display:block;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:14px 16px;margin:0 0 10px;text-decoration:none;color:#e2e8f0}
 a.card:active,a.card:hover{background:#273549;border-color:#facc15}
-.path{color:#93c5fd;font-family:ui-monospace,monospace;font-size:15px;font-weight:700;word-break:break-all}
+.path{color:#93c5fd;font-family:ui-monospace,monospace;font-size:clamp(13px,4vw,15px);font-weight:700;overflow-wrap:anywhere}
 .desc{color:#cbd5e1;font-size:14px;margin-top:4px;line-height:1.5}
 @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes shine{from{background-position:0% 50%}to{background-position:200% 50%}}
@@ -286,10 +286,10 @@ a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 .statbox:nth-child(2){animation-delay:.1s}
 .statnum{font-size:24px;font-weight:900;line-height:1.1;background:linear-gradient(90deg,#facc15,#f97316,#facc15);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 3s linear infinite}
 .statlabel{color:#cbd5e1;font-size:11px;margin-top:2px;line-height:1.35}
-.charts{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}
-.charttitle{color:#e2e8f0;font-weight:700;font-size:12px;margin:0 0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ep-row{display:grid;grid-template-columns:minmax(64px,92px) 1fr 24px;gap:6px;align-items:center;margin:4px 0;font-size:10.5px}
-.ep-name{color:#93c5fd;font-family:ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.charts{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:start}.charts>div{min-width:0}
+.charttitle{color:#e2e8f0;font-weight:700;font-size:12px;margin:0 0 7px;line-height:1.35}
+.ep-row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(24px,1fr) 24px;gap:6px;align-items:center;margin:4px 0;font-size:10.5px}
+.ep-name{color:#93c5fd;font-family:ui-monospace,monospace;overflow-wrap:anywhere;line-height:1.3;min-width:0}
 .ep-track{background:#0f172a;border-radius:99px;height:8px;overflow:hidden}
 .ep-fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#facc15);transition:width .9s cubic-bezier(.22,1,.36,1)}
 .ep-count{color:#facc15;font-weight:800;text-align:right}
@@ -299,83 +299,83 @@ a.card:active,a.card:hover{background:#273549;border-color:#facc15}
 .day-count{color:#facc15;font-weight:800;font-size:10px}
 .day-label{color:#94a3b8;font-size:9.5px;text-align:center;line-height:1.25}
 .analysis a{color:#93c5fd;text-decoration:none;font-size:11px}
-@media(max-width:560px){.charts{grid-template-columns:1.25fr 1fr;gap:10px}.ep-row{grid-template-columns:minmax(52px,72px) 1fr 20px;font-size:9.5px}.week{height:104px;gap:3px}.statnum{font-size:21px}}
-@media(max-width:380px){.charts{grid-template-columns:1fr}.week{height:82px}}
-.foot{color:#64748b;font-size:13px;margin-top:28px;text-align:center}
+@media(max-width:560px){.charts{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px}.ep-row{grid-template-columns:minmax(0,1.2fr) minmax(18px,.8fr) 18px;font-size:9.5px}.week{height:104px;gap:3px}.statnum{font-size:21px}.analysis{padding:10px}.searchrow button{padding:14px 14px}}
+@media(max-width:380px){.charts{gap:8px}.week{height:92px}.day-label{font-size:8.5px}.analysis h3{font-size:13px}}
+.foot{color:#94a3b8;font-size:13px;line-height:1.7;margin-top:32px;padding-top:18px;border-top:1px solid #334155;text-align:center}.foot b{color:#facc15}.foot a{color:#93c5fd;text-decoration:none}
 .imgsec{margin-top:36px}.searchrow{display:flex;gap:8px}.searchrow input{flex:1;min-width:0;padding:14px 16px;border-radius:14px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:16px;outline:none}.searchrow input:focus{border-color:#facc15}.searchrow button{padding:14px 20px;border:0;border-radius:14px;background:#facc15;color:#0f172a;font-size:16px;font-weight:800;cursor:pointer}
 .imgrow{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:14px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
-.imgcard{flex:0 0 240px;scroll-snap-align:start;background:#1e293b;border:1px solid #334155;border-radius:16px;overflow:hidden;text-decoration:none;color:#e2e8f0}
-.imgcard:first-child{flex-basis:300px;border-color:#facc15}
+.imgcard{flex:0 0 min(240px,78vw);scroll-snap-align:start;background:#1e293b;border:1px solid #334155;border-radius:16px;overflow:hidden;text-decoration:none;color:#e2e8f0}
+.imgcard:first-child{flex-basis:min(300px,86vw);border-color:#facc15}
 .imgcard img{width:100%;height:180px;object-fit:cover;display:block;background:#0b1220}
 .imgcard:first-child img{height:220px}
 .imgcard .t{padding:10px 12px;font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .imgcard .rank{color:#facc15;font-weight:800}
 .imgmsg{color:#94a3b8;padding:16px 4px;font-size:15px}
 </style></head><body><div class="wrap">
-<h1>🇱🇰 LK API</h1><p class="sub">News + PassPaper API — Cloudflare Workers<br>Endpoint එක ඔබන්න / Tap an endpoint to open it</p>
+<h1>🇱🇰 LK API - NIPUN OFC</h1><p class="sub">News + Pass Papers + Image Search API — Cloudflare Workers<br>Tap an endpoint to open it</p>
 <section class="analysis" aria-label="API analysis">
-<div class="analysis-head"><h3>📊 API Analysis — විශ්ලේෂණය</h3><button class="refreshbtn" id="stats-refresh" type="button" aria-label="Refresh stats"><span class="ric">↻</span>Refresh</button></div>
-<div class="live"><span class="live-dot"></span><span id="stats-updated">Live · තත්පර 30කට වරක් update වෙනවා</span> · <a href="/api/stats">/api/stats</a></div>
+<div class="analysis-head"><h3>📊 API Analysis</h3><button class="refreshbtn" id="stats-refresh" type="button" aria-label="Refresh stats"><span class="ric">↻</span>Refresh</button></div>
+<div class="live"><span class="live-dot"></span><span id="stats-updated">Live · Updates every 30 seconds</span> · <a href="/api/stats">/api/stats</a></div>
 <div class="statgrid">
-<div class="statbox"><div class="statnum" id="stat-total">0</div><div class="statlabel">මුළු Requests · Total</div></div>
-<div class="statbox"><div class="statnum" id="stat-today">0</div><div class="statlabel">අද Requests · Today</div></div>
+<div class="statbox"><div class="statnum" id="stat-total">0</div><div class="statlabel">Total Requests</div></div>
+<div class="statbox"><div class="statnum" id="stat-today">0</div><div class="statlabel">Requests Today</div></div>
 </div>
 <div class="charts">
-<div><div class="charttitle">🔥 Endpoint අනුව / By Endpoint</div><div id="ep-chart"><div class="live">Loading…</div></div></div>
-<div><div class="charttitle">📅 දවස් 7 / Last 7 Days</div><div class="week" id="week-chart"></div></div>
+<div><div class="charttitle">🔥 By Endpoint</div><div id="ep-chart"><div class="live">Loading…</div></div></div>
+<div><div class="charttitle">📅 Last 7 Days</div><div class="week" id="week-chart"></div></div>
 </div>
 </section>
 
-<h2>📰 News පුවත්</h2>
-<a class="card" href="/api/news"><div class="path">/api/news</div><div class="desc">අලුත්ම සිංහල පුවත් 20 — title, description, body, image, source, date</div></a>
+<h2>📰 News</h2>
+<a class="card" href="/api/news"><div class="path">/api/news</div><div class="desc">Latest 20 Sinhala news items — title, description, body, image, source and date</div></a>
 <a class="card" href="/api/news?lang=en"><div class="path">/api/news?lang=en</div><div class="desc">English news — latest Sri Lanka news in English</div></a>
-<a class="card" href="/api/news?q=hiru"><div class="path">/api/news?q=hiru</div><div class="desc">News search / source එකෙන් හොයන්න — උදා: hiru, derana, cricket</div></a>
+<a class="card" href="/api/news?q=hiru"><div class="path">/api/news?q=hiru</div><div class="desc">Search news by keyword or source — e.g. hiru, derana, cricket</div></a>
 
 <h2>📄 Pass Papers</h2>
-<a class="card" href="/api/search?q=2025%20AL%20ICT"><div class="path">/api/search?q=2025 AL ICT</div><div class="desc">Past papers හොයන්න — title, description, cover image එක්ක results</div></a>
-<a class="card" href="/api/paper?q=2025%20AL%20ICT"><div class="path">/api/paper?q=2025 AL ICT</div><div class="desc">හොඳම ගැලපෙන paper එකේ PDF එක කෙලින්ම download කරන්න</div></a>
-<a class="card" href="/api/download?q=2025%20AL%20ICT"><div class="path">/api/download?q=2025 AL ICT</div><div class="desc">PDF download — ?q= search එකෙන් හරි ?url= direct link එකෙන් හරි</div></a>
-<a class="card" href="/api/cover?title=2025%20A%2FL%20ICT&source=PACE%20Institute"><div class="path">/api/cover?title=2025 A/L ICT</div><div class="desc">Paper cover image එක — ?title= සහ ?source= දාන්න</div></a>
+<a class="card" href="/api/search?q=2025%20AL%20ICT"><div class="path">/api/search?q=2025 AL ICT</div><div class="desc">Search past papers — results with title, description and cover image</div></a>
+<a class="card" href="/api/paper?q=2025%20AL%20ICT"><div class="path">/api/paper?q=2025 AL ICT</div><div class="desc">Download the best-matching paper PDF directly</div></a>
+<a class="card" href="/api/download?q=2025%20AL%20ICT"><div class="path">/api/download?q=2025 AL ICT</div><div class="desc">PDF download — by ?q= search or a direct ?url= link</div></a>
+<a class="card" href="/api/cover?title=2025%20A%2FL%20ICT&source=PACE%20Institute"><div class="path">/api/cover?title=2025 A/L ICT</div><div class="desc">Paper cover image — pass ?title= and ?source=</div></a>
 
-<h2>🛠️ Other / වෙනත්</h2>
-<a class="card" href="/api/image?url=https%3A%2F%2Fwww.hirunews.lk%2Ffavicon.ico"><div class="path">/api/image?url=...</div><div class="desc">Image proxy — news image එක load වෙන්න ?url= එකට image link එක දාන්න</div></a>
-<a class="card" href="/api/status"><div class="path">/api/status</div><div class="desc">API status — indexed papers ගාණ සහ runtime එක</div></a>
-<a class="card" href="/api/sites"><div class="path">/api/sites</div><div class="desc">Scrape කරන news / paper sites list එක</div></a>
+<h2>🛠️ Other</h2>
+<a class="card" href="/api/image?url=https%3A%2F%2Fwww.hirunews.lk%2Ffavicon.ico"><div class="path">/api/image?url=...</div><div class="desc">Image proxy — pass an image link as ?url= to load it</div></a>
+<a class="card" href="/api/status"><div class="path">/api/status</div><div class="desc">API status — indexed paper count and runtime</div></a>
+<a class="card" href="/api/sites"><div class="path">/api/sites</div><div class="desc">List of news and paper source sites</div></a>
 
 
-<h2>🖼️ Image Search — රූප හොයන්න</h2>
+<h2>🖼️ Image Search</h2>
 <div class="imgsec">
-<div class="searchrow"><input id="imgq" type="search" placeholder="උදා: Sri Lanka, cat, Maligavila" enterkeyhint="search"><button id="imgbtn" type="button">Search</button></div>
-<div id="imgmsg" class="imgmsg">හොයන්න ඕනේ දේ type කරලා Search ඔබන්න 👆 හොඳම ගැලපෙන results මුලින්ම එනවා, පැත්තට scroll කරන්න 👉</div>
+<div class="searchrow"><input id="imgq" type="search" placeholder="e.g. Sri Lanka, cat, Maligavila" enterkeyhint="search"><button id="imgbtn" type="button">Search</button></div>
+<div id="imgmsg" class="imgmsg">Type what you want and tap Search 👆 Best matches come first — scroll sideways 👉</div>
 <div id="imgrow" class="imgrow"></div>
 </div>
 
 <h2>🖼️ Image API Endpoints</h2>
-<a class="card" href="/api/img?q=Sri%20Lanka&limit=20"><div class="path">/api/img?q=Sri Lanka&limit=20</div><div class="desc">Image search — ඕනෑම දෙයක් search කරලා images ගන්න, හොඳම ගැලපෙන results මුලින්ම (limit 50 වෙනකම්, safe=strict|moderate|off)</div></a>
-<a class="card" href="/api/img?q=cat&limit=10"><div class="path">/api/img?q=cat&limit=10</div><div class="desc">උදාහරණයක් — ?q= එකට හොයන්න ඕනේ දේ දාන්න</div></a>
-<a class="card" href="/api/img/random?q=nature"><div class="path">/api/img/random?q=nature</div><div class="desc">Random image එකක් — ?q= එකෙන් topic එක දාන්න</div></a>
-<a class="card" href="/api/img/status"><div class="path">/api/img/status</div><div class="desc">Image API status එක</div></a>
-<p class="foot">Powered by Cloudflare Workers ⚡</p>
+<a class="card" href="/api/img?q=Sri%20Lanka&limit=20"><div class="path">/api/img?q=Sri Lanka&limit=20</div><div class="desc">Image search — search anything and get images, best matches first (limit up to 50, safe=strict|moderate|off)</div></a>
+<a class="card" href="/api/img?q=cat&limit=10"><div class="path">/api/img?q=cat&limit=10</div><div class="desc">Example — put your search term in ?q=</div></a>
+<a class="card" href="/api/img/random?q=nature"><div class="path">/api/img/random?q=nature</div><div class="desc">One random image — set the topic with ?q=</div></a>
+<a class="card" href="/api/img/status"><div class="path">/api/img/status</div><div class="desc">Image API status</div></a>
+<footer class="foot">⚡ Powered by <b>NIPUN OFC</b> · N TECH PRO<br>Built by Nipun Dhanujaya · <a href="https://devofc.top">devofc.top</a><br>© NIPUN OFC — LK API</footer>
 </div><script>
 var q=document.getElementById('imgq'),btn=document.getElementById('imgbtn'),row=document.getElementById('imgrow'),msg=document.getElementById('imgmsg');
 function esc(t){return String(t||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function run(){
- var v=q.value.trim(); if(!v){msg.textContent='මුලින් හොයන්න ඕනේ දේ type කරන්න 🙄';return}
- btn.disabled=true; msg.textContent='⏳ හොයනවා... / Searching...'; row.innerHTML='';
+ var v=q.value.trim(); if(!v){msg.textContent='Type something to search first 🙄';return}
+ btn.disabled=true; msg.textContent='⏳ Searching...'; row.innerHTML='';
  fetch('/api/img?q='+encodeURIComponent(v)+'&limit=20')
  .then(function(r){return r.json()})
  .then(function(d){
    btn.disabled=false;
    var res=(d&&d.results)||[];
-   if(!res.length){msg.textContent='Results හම්බවුණේ නෑ 🙄 වෙන වචනයක් try කරන්න.';return}
-   msg.textContent='✅ '+res.length+' results — හොඳම එක මුලින්ම ⭐ පැත්තට scroll කරන්න 👉';
+   if(!res.length){msg.textContent='No results found 🙄 Try another word.';return}
+   msg.textContent='✅ '+res.length+' results — best match first ⭐ Scroll sideways 👉';
    row.innerHTML=res.map(function(x,i){
      var img=x.thumbnail||x.image;
      return '<a class="imgcard" href="'+esc(x.image)+'" target="_blank" rel="noopener"><img loading="lazy" src="'+esc(img)+'" alt="'+esc(x.title)+'"><div class="t"><span class="rank">#'+(i+1)+'</span> '+esc(x.title)+'</div></a>';
    }).join('');
    row.scrollLeft=0;
  })
- .catch(function(){btn.disabled=false;msg.textContent='⚠️ Error එකක් ආවා, ආයෙ try කරන්න.'});
+ .catch(function(){btn.disabled=false;msg.textContent='⚠️ Something went wrong, please try again.'});
 }
 function countUp(el,to){var from=parseInt(el.dataset.v||'0',10)||0,start=null;el.dataset.v=to;function step(t){if(!start)start=t;var p=Math.min(1,(t-start)/1100);p=1-Math.pow(1-p,3);el.textContent=Math.round(from+(to-from)*p).toLocaleString();if(p<1)requestAnimationFrame(step)}requestAnimationFrame(step)}
 var statsBtn=document.getElementById('stats-refresh');
@@ -388,9 +388,9 @@ function loadStats(manual){
   var max=Math.max.apply(null,eps.map(function(x){return x.count}).concat([1]));
   document.getElementById('ep-chart').innerHTML=eps.map(function(x){
     return '<div class="ep-row"><div class="ep-name">'+esc(x.endpoint)+'</div><div class="ep-track"><div class="ep-fill" data-w="'+Math.round(x.count/max*100)+'"></div></div><div class="ep-count">'+x.count+'</div></div>';
-  }).join('')||'<div class="live">තවම requests නෑ / No requests yet</div>';
+  }).join('')||'<div class="live">No requests yet</div>';
   var days=d.last_7_days||[],dmax=Math.max.apply(null,days.map(function(x){return x.count}).concat([1]));
-  var names=['ඉරි','සඳු','අඟ','බදා','බ්‍රහ','සිකු','සෙන'];
+  var names=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   document.getElementById('week-chart').innerHTML=days.map(function(x){
     var dt=new Date(x.date+'T00:00:00');
     return '<div class="day"><div class="day-count">'+x.count+'</div><div class="day-bar" data-h="'+Math.max(4,Math.round(x.count/dmax*58))+'"></div><div class="day-label">'+names[dt.getDay()]+'<br>'+x.date.slice(8)+'</div></div>';
@@ -399,7 +399,7 @@ function loadStats(manual){
     document.querySelectorAll('.ep-fill').forEach(function(el){el.style.width=el.dataset.w+'%'});
     document.querySelectorAll('.day-bar').forEach(function(el){el.style.height=el.dataset.h+'px'});
   })});
-  document.getElementById('stats-updated').textContent='Live · Updated '+new Date().toLocaleTimeString()+' · තත්පර 30කට වරක්';
+  document.getElementById('stats-updated').textContent='Live · Updated '+new Date().toLocaleTimeString()+' · every 30 seconds';
  }).catch(function(){}).then(function(){if(statsBtn){statsBtn.disabled=false;statsBtn.classList.remove('spinning')}});
 }
 loadStats();setInterval(function(){loadStats()},30000);
