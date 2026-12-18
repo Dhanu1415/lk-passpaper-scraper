@@ -184,14 +184,15 @@ async function searchPool(env,q,safe){
 }
 const HOME=`<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LK Image Search API</title><style>body{font-family:system-ui;background:#0f172a;color:#e2e8f0;margin:0;padding:24px}h1{color:#facc15}a{color:#93c5fd}input{padding:12px;width:70%;border-radius:10px;border:0;font-size:16px}button{padding:12px 20px;border-radius:10px;border:0;background:#facc15;font-weight:bold;cursor:pointer}.grid{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:14px 2px 10px;margin-top:6px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}.grid a{flex:0 0 240px;scroll-snap-align:start;background:#1e293b;border:1px solid #334155;border-radius:16px;overflow:hidden;text-decoration:none;color:#e2e8f0}.grid a:first-child{flex-basis:300px;border:2px solid #facc15}.grid img{width:100%;height:180px;object-fit:cover;display:block;background:#0b1220}.grid a:first-child img{height:220px}.grid .t{padding:10px 12px;font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.grid .rank{color:#facc15;font-weight:800}.card{background:#1e293b;padding:14px;border-radius:12px;margin:10px 0;display:block;text-decoration:none;color:#e2e8f0}</style></head><body>
 <h1>🖼️ LK Image Search API</h1><p>ඕනෑම දෙයක් search කරලා images ගන්න — ultra fast ⚡</p>
-<input id=q placeholder="Search images... e.g. Sri Lanka" value="Sri Lanka"><button onclick="go()">Search</button>
-<div id=grid class=grid></div>
 <h2>Endpoints (ඔබන්න)</h2>
 <a class=card href="/api/img?q=Sri%20Lanka&limit=20">🖼️ /api/img?q=Sri Lanka&limit=20 — Image search JSON</a>
 <a class=card href="/api/img?q=cat&limit=10">🐱 /api/img?q=cat&limit=10</a>
 <a class=card href="/api/img?q=Maligavila&limit=10">🛕 /api/img?q=Maligavila</a>
 <a class=card href="/api/img/random?q=nature">🎲 /api/img/random?q=nature — Random image එකක්</a>
 <a class=card href="/api/status">🛠️ /api/status</a>
+<h2>🖼️ Image Search</h2>
+<input id=q placeholder="Search images... e.g. Sri Lanka" value="Sri Lanka"><button onclick="go()">Search</button>
+<div id=grid class=grid></div>
 <script>async function go(){const q=document.getElementById('q').value;grid.innerHTML='Loading...';const d=await(await fetch('/api/img?q='+encodeURIComponent(q)+'&limit=24')).json();grid.innerHTML=d.results.length?d.results.map((x,i)=>'<a href="'+x.image+'" target="_blank"><img loading="lazy" src="'+x.thumbnail+'"><div class=t><span class=rank>#'+(i+1)+'</span> '+String(x.title||'').replace(/[<>&]/g,'')+'</div></a>').join(''):'<p>'+(d.message||'No results')+'</p>';}go();</script></body></html>`;
 export default{async fetch(req,env,ctx){
   const u=new URL(req.url);
