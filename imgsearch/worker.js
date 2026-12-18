@@ -24,20 +24,39 @@ async function openverse(q,limit){
   const d=await r.json();
   return (d.results||[]).map(x=>({title:x.title||q,image:x.url,thumbnail:x.thumbnail||x.url,source:'openverse',page:x.foreign_landing_url||null,width:x.width||null,height:x.height||null}));
 }
-async function search(env,q,limit){
-  const key='img:'+q.toLowerCase()+':'+limit;
-  if(env.CACHE){const c=await env.CACHE.get(key,'json');if(c)return{...c,cached:true};}
-  const settled=await Promise.allSettled([bing(q,limit),ddg(q,limit),openverse(q,Math.min(limit,10))]);
-  const seen=new Set(),results=[];const sources={};
-  // interleave bing/ddg first for quality
-  const lists=settled.map(s=>s.status==='fulfilled'?s.value:[]);
-  ['bing','duckduckgo','openverse'].forEach((n,i)=>sources[n]=lists[i].length);
-  let i=0;while(results.length<limit&&(i<lists[0].length||i<lists[1].length||i<lists[2].length)){
-    for(const l of lists){const x=l[i];if(x&&x.image&&!seen.has(x.image)){seen.add(x.image);results.push(x);if(results.length>=limit)break;}}
-    i++;
+const STOP=new Set(['the','and','for','with','image','images','photo','photos','picture','pictures','wallpaper','wallpapers']);
+function norm(t){return String(t||'').toLowerCase().replace(/[^a-z0-9\u0D80-\u0DFF]+/g,' ').trim();}
+function scoreResult(x,q,words){
+  const title=norm(x.title),page=norm(x.page),img=norm(x.image),phrase=norm(q);
+  let sc=0;
+  if(phrase&&title.includes(phrase))sc+=100;
+  if(phrase&&page.includes(phrase))sc+=60;
+  for(const w of words){
+    if(title.includes(w)||title.includes(w+'s'))sc+=20;
+    if(page.includes(w))sc+=8;
+    if(img.includes(w))sc+=3;
   }
+  return sc;
+}
+async function search(env,q,limit){
+  const key='img:v2:'+q.toLowerCase()+':'+limit;
+  if(env.CACHE){const c=await env.CACHE.get(key,'json');if(c)return{...c,cached:true};}
+  const fetchN=Math.min(limit*3,60);
+  const settled=await Promise.allSettled([bing('"'+q+'"',fetchN),bing(q,fetchN),ddg(q,fetchN),openverse(q,Math.min(fetchN,20))]);
+  const lists=settled.map(s=>s.status==='fulfilled'?s.value:[]);
+  const sources={bing:lists[0].length+lists[1].length,duckduckgo:lists[2].length,openverse:lists[3].length};
+  const words=norm(q).split(' ').filter(w=>w.length>=3&&!STOP.has(w));
+  const seen=new Set(),scored=[];
+  lists.forEach((l,li)=>l.forEach((x,i)=>{
+    if(!x||!x.image||seen.has(x.image))return;seen.add(x.image);
+    const sc=words.length?scoreResult(x,q,words):1;
+    if(sc>0)scored.push({x,sc,ord:li*1000+i});
+  }));
+  scored.sort((a,b)=>b.sc-a.sc||a.ord-b.ord);
+  const results=scored.slice(0,limit).map(o=>o.x);
   const out={status:true,query:q,count:results.length,sources,results};
-  if(env.CACHE&&results.length)await env.CACHE.put(key,JSON.stringify(out),{expirationTtl:3600});
+  if(!results.length)out.message='No relevant images found for "'+q+'" — අදාළ images හම්බවුණේ නෑ';
+  if(env.CACHE)await env.CACHE.put(key,JSON.stringify(out),{expirationTtl:results.length?3600:300});
   return out;
 }
 const HOME=`<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LK Image Search API</title><style>body{font-family:system-ui;background:#0f172a;color:#e2e8f0;margin:0;padding:24px}h1{color:#facc15}a{color:#93c5fd}input{padding:12px;width:70%;border-radius:10px;border:0;font-size:16px}button{padding:12px 20px;border-radius:10px;border:0;background:#facc15;font-weight:bold;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:20px}.grid img{width:100%;height:140px;object-fit:cover;border-radius:10px}.card{background:#1e293b;padding:14px;border-radius:12px;margin:10px 0;display:block;text-decoration:none;color:#e2e8f0}</style></head><body>
@@ -50,7 +69,7 @@ const HOME=`<!doctype html><html lang="si"><head><meta charset="utf-8"><meta nam
 <a class=card href="/api/img?q=Maligavila&limit=10">🛕 /api/img?q=Maligavila</a>
 <a class=card href="/api/img/random?q=nature">🎲 /api/img/random?q=nature — Random image එකක්</a>
 <a class=card href="/api/status">🛠️ /api/status</a>
-<script>async function go(){const q=document.getElementById('q').value;grid.innerHTML='Loading...';const d=await(await fetch('/api/img?q='+encodeURIComponent(q)+'&limit=24')).json();grid.innerHTML=d.results.map(x=>'<a href="'+x.image+'" target="_blank"><img loading="lazy" src="'+x.thumbnail+'"></a>').join('');}go();</script></body></html>`;
+<script>async function go(){const q=document.getElementById('q').value;grid.innerHTML='Loading...';const d=await(await fetch('/api/img?q='+encodeURIComponent(q)+'&limit=24')).json();grid.innerHTML=d.results.length?d.results.map(x=>'<a href="'+x.image+'" target="_blank"><img loading="lazy" src="'+x.thumbnail+'"></a>').join(''):'<p>'+(d.message||'No results')+'</p>';}go();</script></body></html>`;
 export default{async fetch(req,env,ctx){
   const u=new URL(req.url);
   try{
