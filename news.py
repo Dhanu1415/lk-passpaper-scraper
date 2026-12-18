@@ -132,7 +132,7 @@ def scrape_article(url, source):
         dm = re.search(r"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})", body)
         if dm: when = f"{dm.group(1)}-{int(dm.group(2)):02d}-{int(dm.group(3)):02d}"
     return {"title": title, "description": desc, "body": full or desc, "image": img, "cover": img,
-            "source": source, "time": when, "date": when[:10]}
+            "source": source, "time": when, "date": when[:10] or __import__("datetime").date.today().isoformat()}
 
 def scrape_hiru(per_site=6):
     try:
